@@ -1,0 +1,27 @@
+# Secrets — never commit.
+# *.env covers local test credentials; keep any such file out of the repo.
+*.env
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Dependencies
+node_modules/
+
+# Build output
+out/
+dist/
+release/
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / assistant local state — never depend on a machine-global ignore
+.claude/
+
+# OS
+.DS_Store
