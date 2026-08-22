@@ -1,0 +1,87 @@
+appId: com.moterm.app
+productName: MOTERM
+copyright: Copyright © 2026 Mo
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+  # ssh2's optional native accelerator. Excluding it keeps the app free of
+  # compiled modules — ssh2 falls back cleanly — which is what makes universal
+  # and cross-platform builds pure packaging with no toolchain.
+  - '!node_modules/cpu-features/**'
+  - '!node_modules/nan/**'
+  - '!node_modules/buildcheck/**'
+  # ssh2 compiles this optional crypto accelerator at install time; without a
+  # prebuilt binary per arch it cannot go into a universal bundle, and ssh2
+  # falls back to its pure-JS implementation.
+  - '!node_modules/ssh2/lib/protocol/crypto/build/**'
+  # node-pty resolves build/Release before prebuilds/. A local `electron-rebuild`
+  # leaves a binary there for this Mac's architecture only, which would quietly
+  # ship a half-broken universal app; the prebuilts cover both architectures.
+  - '!node_modules/node-pty/build/**'
+  # Left behind by a local `electron-rebuild`, one architecture only, and never
+  # loaded — node-pty looks in build/ and prebuilds/, not here.
+  - '!node_modules/node-pty/bin/**'
+  - '!node_modules/node-pty/src/**'
+  - '!node_modules/node-pty/deps/**'
+  - '!node_modules/node-pty/third_party/**'
+
+# Nothing here needs compiling against Electron's headers. node-pty ships
+# ABI-stable prebuilt binaries for both Mac architectures, which is what keeps
+# that true now that local terminals exist.
+npmRebuild: false
+
+asar: true
+
+# node-pty loads a .node binary and execs a `spawn-helper` next to it, and
+# neither can be run from inside an asar archive. node-pty already rewrites its
+# own paths to app.asar.unpacked, so all that is needed is for them to be there.
+asarUnpack:
+  - '**/node_modules/node-pty/**'
+
+mac:
+  category: public.app-category.developer-tools
+  # node-pty ships one prebuilt binary per architecture, and *both* are present
+  # in each of the two builds a universal app is merged from. The merger rejects
+  # a single-architecture binary that is identical on both sides, because that
+  # usually means something was built wrong — here it is exactly right, and this
+  # is how it is told so. Without it the universal build fails outright.
+  x64ArchFiles: '**/node_modules/node-pty/prebuilds/**'
+  target:
+    - target: dmg
+      arch: [universal]
+    - target: zip
+      arch: [universal]
+  darkModeSupport: true
+  # No Developer ID certificate available yet: build unsigned, then ad-hoc sign
+  # in afterPack so the app runs locally. Swap `identity` to the cert name and
+  # set notarize: true once an Apple Developer account exists.
+  identity: null
+  notarize: false
+  hardenedRuntime: false
+  extendInfo:
+    NSHumanReadableCopyright: Copyright © 2026 Mo
+
+dmg:
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+# Future targets — configured now so porting is a flag, not a rewrite.
+win:
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64, arm64]
+    - target: deb
+      arch: [x64, arm64]
+  category: Development
+
+afterPack: ./scripts/after-pack.cjs
