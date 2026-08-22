@@ -1,0 +1,1775 @@
+/*
+ * Two explicit themes, selected by data-theme on <html>. The renderer always
+ * stamps that attribute (resolving 'system' itself), so nothing depends on the
+ * media query at runtime — it only supplies sane colours before React mounts.
+ *
+ * Dark is a warm mocha rather than neutral grey; light is black on white.
+ */
+
+:root,
+:root[data-theme='light'] {
+  --bg: #ffffff;
+  --bg-elevated: #ffffff;
+  --sidebar-bg: rgba(244, 243, 242, 0.86);
+  --row-hover: rgba(0, 0, 0, 0.05);
+  --border: #dcd9d6;
+  --text: #1a1a1a;
+  --text-dim: #6b6560;
+  --accent: #2f6fe0;
+  --accent-contrast: #ffffff;
+  --danger: #c62828;
+  --multiexec: #e08600;
+  --multiexec-ink: #2a1c00;
+  --field-bg: rgba(0, 0, 0, 0.045);
+  --radius: 6px;
+  --sidebar-width: 244px;
+  --sftp-width: 340px;
+}
+
+:root[data-theme='dark'] {
+  --bg: #241f1c;
+  --bg-elevated: #2f2825;
+  --sidebar-bg: rgba(40, 34, 31, 0.86);
+  --row-hover: rgba(255, 255, 255, 0.07);
+  --border: #453b36;
+  --text: #f2ece7;
+  --text-dim: #a89c94;
+  --accent: #79a9ff;
+  --accent-contrast: #16110f;
+  --danger: #ff6b5e;
+  --multiexec: #ff9f0a;
+  --multiexec-ink: #241700;
+  --field-bg: rgba(255, 255, 255, 0.07);
+}
+
+/* Before the renderer stamps data-theme, follow the OS so there is no flash. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #241f1c;
+    --bg-elevated: #2f2825;
+    --sidebar-bg: rgba(40, 34, 31, 0.86);
+    --row-hover: rgba(255, 255, 255, 0.07);
+    --border: #453b36;
+    --text: #f2ece7;
+    --text-dim: #a89c94;
+    --accent: #79a9ff;
+    --danger: #ff6b5e;
+    --multiexec: #ff9f0a;
+    --multiexec-ink: #241700;
+    --field-bg: rgba(255, 255, 255, 0.07);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) 1fr;
+  height: 100%;
+  /* The dividers are positioned against this, on top of the grid tracks. */
+  position: relative;
+}
+
+/* Either side panel can be folded away; the workspace takes the room back. */
+.app.sidebar-hidden {
+  grid-template-columns: 1fr;
+}
+
+/* ---------------------------------------------------------------- sidebar */
+
+.sidebar {
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.titlebar-drag {
+  height: 38px;
+  flex: 0 0 auto;
+  -webkit-app-region: drag;
+}
+
+.sidebar-toolbar {
+  display: flex;
+  gap: 6px;
+  padding: 0 10px 8px;
+}
+
+.sidebar-search {
+  flex: 1;
+  min-width: 0;
+  background: var(--field-bg);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 5px 8px;
+  outline: none;
+}
+
+.sidebar-search:focus {
+  border-color: var(--accent);
+}
+
+.icon-button {
+  width: 26px;
+  background: var(--field-bg);
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.icon-button:hover {
+  background: var(--row-hover);
+}
+
+.sidebar-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+.sidebar-empty {
+  padding: 16px 14px;
+  color: var(--text-dim);
+}
+
+.sidebar-empty p {
+  margin: 0 0 8px;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 6px 12px 4px;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.disclosure {
+  display: inline-block;
+  transition: transform 0.12s ease;
+  font-size: 9px;
+}
+
+.disclosure.collapsed {
+  transform: rotate(-90deg);
+}
+
+.group-name {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-count {
+  opacity: 0.7;
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 1px 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  cursor: default;
+  user-select: none;
+}
+
+.profile-row.indented {
+  margin-left: 18px;
+}
+
+.profile-row:hover {
+  background: var(--row-hover);
+}
+
+.profile-row.selected {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.profile-row.selected .profile-host {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.profile-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.profile-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-host {
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-edit {
+  background: none;
+  border: none;
+  color: inherit;
+  opacity: 0;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.profile-row:hover .row-edit {
+  opacity: 0.65;
+}
+
+.row-edit:hover {
+  opacity: 1;
+}
+
+.sidebar-footer {
+  flex: 0 0 auto;
+  padding: 7px 12px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-footer .link-button {
+  color: var(--text-dim);
+  text-decoration: none;
+}
+
+.sidebar-footer .link-button:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* -------------------------------------------------------------- workspace */
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.workspace-empty {
+  margin: auto;
+  text-align: center;
+  color: var(--text-dim);
+  padding: 20px;
+}
+
+.workspace-empty h1 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+
+.workspace-empty p {
+  margin: 0 0 4px;
+}
+
+.hint {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.error {
+  color: var(--danger);
+  margin: 8px 0 0;
+}
+
+/* ------------------------------------------------------------ editor sheet */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 60px;
+  z-index: 50;
+}
+
+.sheet {
+  width: 520px;
+  max-width: calc(100vw - 40px);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.4);
+  padding: 18px 20px 16px;
+}
+
+.sheet h2 {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px 12px;
+  align-items: center;
+}
+
+.field-grid label {
+  color: var(--text-dim);
+  text-align: right;
+}
+
+.field-grid input,
+.field-grid select {
+  width: 100%;
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 5px 8px;
+  outline: none;
+}
+
+.field-grid input:focus,
+.field-grid select:focus {
+  border-color: var(--accent);
+}
+
+.split-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.split-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/*
+ * The port is a fixed-width field beside a host field that takes the rest.
+ * Both need a selector at least as specific as `.field-grid input`, which sets
+ * width: 100% — otherwise the port field claims the full row and squeezes the
+ * host down to nothing.
+ */
+.field-grid .split-row .host-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.field-grid .split-row .port-input {
+  flex: 0 0 84px;
+  width: 84px;
+  text-align: center;
+}
+
+.port-label {
+  color: var(--text-dim);
+  align-self: center;
+  margin: 0 -4px;
+}
+
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.sheet-actions button,
+.split-row button {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--field-bg);
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.sheet-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+.sheet-narrow {
+  width: 360px;
+}
+
+/* ⇧⌘N works while the session editor is open, so this sheet sits above it. */
+.group-backdrop {
+  z-index: 60;
+}
+
+/* ------------------------------------------------------------------- tabs */
+
+/*
+ * The strip is one row: a panel toggle at each end, the scrolling tab list
+ * between them. Its bottom rule is painted by ::after rather than as a border,
+ * so the active tab — which shares the terminal's background — can cover it and
+ * read as the front edge of the panel below.
+ */
+.tabstrip {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 0 6px;
+  min-height: 38px;
+  background: var(--sidebar-bg);
+  -webkit-app-region: drag;
+}
+
+.tabstrip::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 0;
+  height: 1px;
+  background: var(--border);
+}
+
+/* Room for the traffic lights, which the hidden sidebar used to make. */
+:root[data-platform='mac'] .app.sidebar-hidden .tabstrip {
+  padding-left: 82px;
+}
+
+.tabbar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.tabbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Show/hide buttons for the sessions panel, the overview and the SFTP panel. */
+.panel-toggle {
+  -webkit-app-region: no-drag;
+  align-self: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 22px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1;
+  cursor: default;
+}
+
+.panel-toggle:hover {
+  background: var(--row-hover);
+  color: var(--text);
+}
+
+.panel-toggle.on {
+  background: var(--field-bg);
+  border-color: var(--border);
+  color: var(--accent);
+}
+
+.tab {
+  -webkit-app-region: no-drag;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 10px;
+  min-width: 120px;
+  max-width: 220px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  cursor: default;
+  user-select: none;
+  color: var(--text-dim);
+}
+
+/*
+ * A hairline between neighbouring tabs, dropped on either side of the active
+ * one so that nothing cuts across the tab joined to the panel.
+ */
+.tab + .tab::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 1px;
+  background: var(--border);
+}
+
+.tab.active::before,
+.tab.active + .tab::before {
+  display: none;
+}
+
+/*
+ * The active tab is the front edge of the terminal on screen: it takes the
+ * terminal's own background, covers the strip's bottom rule, and is bracketed
+ * by an accent bar above and below — so which tab the panel belongs to is
+ * never in doubt.
+ */
+.tab.active {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow:
+    inset 0 2px 0 var(--accent),
+    inset 0 -3px 0 var(--accent),
+    inset 1px 0 0 var(--border),
+    inset -1px 0 0 var(--border);
+}
+
+.tab.active .tab-title {
+  font-weight: 600;
+}
+
+.tab:hover:not(.active) {
+  color: var(--text);
+  background: var(--row-hover);
+}
+
+.tab-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-badge {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+/* How many panes the tab has been split into. */
+.tab-panes {
+  font-size: 10px;
+  color: var(--accent);
+  opacity: 0.9;
+}
+
+.tab-close {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.tab:hover .tab-close,
+.tab.active .tab-close {
+  opacity: 0.6;
+}
+
+.tab-close:hover {
+  opacity: 1;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.status-dot.connected {
+  background: #32d74b;
+}
+
+.status-dot.connecting,
+.status-dot.authenticating,
+.status-dot.reconnecting {
+  background: var(--multiexec);
+}
+
+.status-dot.error {
+  background: var(--danger);
+}
+
+/* --------------------------------------------------------------- terminal */
+
+.terminal-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg);
+}
+
+/*
+ * A pane group is one tab's worth of terminals: one pane normally, more once
+ * the tab has been split. Groups are stacked on top of one another and all but
+ * the one on screen is hidden — nothing is unmounted, so scrollback survives
+ * every tab switch.
+ */
+.pane-group {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.pane-group.row {
+  flex-direction: row;
+}
+
+.pane-group.column {
+  flex-direction: column;
+}
+
+.pane-group.hidden {
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.terminal-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* The seam between two panes of the same tab. */
+.pane-group.row > .terminal-pane + .terminal-pane {
+  border-left: 1px solid var(--border);
+}
+
+.pane-group.column > .terminal-pane + .terminal-pane {
+  border-top: 1px solid var(--border);
+}
+
+/*
+ * With more than one terminal on screen — a split, or the overview — the pane
+ * holding the keyboard is outlined in the same accent as its tab.
+ */
+.terminal-pane.marked.focused::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Every open tab at once, as a wall of live terminals. */
+.terminal-area.overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-auto-rows: minmax(200px, 1fr);
+  gap: 8px;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.terminal-area.overview .pane-group {
+  position: relative;
+  inset: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.terminal-host {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 4px 6px 8px;
+}
+
+/* A thin status strip under every pane, terminal and Multi-Exec alike. */
+.pane-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--sidebar-bg);
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+/* Which session this pane is showing — the tab's name, on the pane itself. */
+.pane-name {
+  flex: 0 1 auto;
+  max-width: 32%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.terminal-pane.focused .pane-name {
+  color: var(--accent);
+}
+
+.pane-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.pane-toggle input {
+  margin: 0;
+}
+
+.pane-flag {
+  color: var(--multiexec);
+  font-weight: 600;
+}
+
+.pane-note {
+  opacity: 0.8;
+}
+
+.pane-zoom {
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: inherit;
+  font-size: 11px;
+  padding: 1px 7px;
+  cursor: pointer;
+}
+
+.pane-zoom:hover {
+  border-color: var(--accent);
+}
+
+/* ---------------------------------------------------------------- prompts */
+
+.sheet-danger {
+  border-color: var(--danger);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--danger);
+}
+
+.sheet p {
+  margin: 0 0 12px;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+
+.fingerprint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--field-bg);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  margin-bottom: 4px;
+}
+
+.fingerprint-type {
+  color: var(--text-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fingerprint code {
+  font-family: SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.prompt-field {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.prompt-field label {
+  text-align: left;
+  color: var(--text-dim);
+}
+
+.prompt-field input {
+  width: 100%;
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  outline: none;
+}
+
+.prompt-field input:focus {
+  border-color: var(--accent);
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  color: var(--text-dim);
+}
+
+button.danger-filled {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+/* --------------------------------------------------------------- notices */
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.notice-error {
+  border-top-color: var(--danger);
+}
+
+.notice-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notice-text span {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.notice-close {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* -------------------------------------------------------------- multi-exec */
+
+/* Armed state is deliberately impossible to miss. */
+.app.multiexec-armed .terminal-area {
+  box-shadow: inset 0 0 0 2px var(--multiexec);
+}
+
+/*
+ * The Multi-Exec console is a pane like any terminal — same position, same
+ * background, same monospace text — with an amber header and prompt so the
+ * broadcast is never mistaken for an ordinary shell.
+ */
+.multiexec-pane {
+  box-shadow: inset 0 0 0 2px var(--multiexec);
+}
+
+.multiexec-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  background: var(--multiexec);
+  color: var(--multiexec-ink);
+  font-weight: 500;
+}
+
+.multiexec-flag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.multiexec-count {
+  font-size: 12px;
+}
+
+.multiexec-console {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+  background: var(--bg);
+  color: var(--text);
+  user-select: text;
+}
+
+.multiexec-blank {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--text-dim);
+}
+
+.multiexec-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 1px 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.multiexec-time {
+  flex: 0 0 auto;
+  color: var(--text-dim);
+  opacity: 0.75;
+}
+
+.multiexec-caret {
+  color: var(--multiexec);
+  font-weight: 700;
+}
+
+.multiexec-command {
+  color: var(--text);
+}
+
+.multiexec-to,
+.multiexec-note {
+  color: var(--text-dim);
+}
+
+.multiexec-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--sidebar-bg);
+  font-size: 12px;
+}
+
+.multiexec-target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.multiexec-target.excluded {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.multiexec-excluded-tag {
+  color: var(--text-dim);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.multiexec-prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border-top: 2px solid var(--multiexec);
+  background: var(--bg);
+}
+
+.multiexec-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field-bg);
+  color: var(--text);
+  padding: 5px 9px;
+  outline: none;
+}
+
+.multiexec-input:focus {
+  border-color: var(--multiexec);
+}
+
+.multiexec-input::placeholder {
+  color: var(--text-dim);
+}
+
+.multiexec-send,
+.multiexec-off {
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  background: var(--multiexec);
+  color: var(--multiexec-ink);
+  border-radius: var(--radius);
+  padding: 4px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.multiexec-off {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.multiexec-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tab.broadcasting {
+  box-shadow: inset 0 -3px 0 var(--multiexec);
+}
+
+.tab.active.broadcasting {
+  box-shadow:
+    inset 0 2px 0 var(--multiexec),
+    inset 0 -3px 0 var(--multiexec),
+    inset 1px 0 0 var(--border),
+    inset -1px 0 0 var(--border);
+}
+
+.tab-multiexec {
+  color: var(--multiexec);
+  font-size: 11px;
+}
+
+.tab-excluded {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+/* The Multi-Exec tab itself, so it reads as a pane and not as a server. */
+.tab.tab-multiexec-pane .tab-title {
+  color: var(--multiexec);
+  font-weight: 600;
+}
+
+.multiexec-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--multiexec);
+}
+
+/* -------------------------------------------------------------------- sftp */
+
+.app.with-sftp {
+  grid-template-columns: var(--sidebar-width) 1fr var(--sftp-width);
+}
+
+.app.with-sftp.sidebar-hidden {
+  grid-template-columns: 1fr var(--sftp-width);
+}
+
+.sftp-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--sidebar-bg);
+}
+
+.sftp-panel.drop-active {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.sftp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px 6px;
+  -webkit-app-region: drag;
+}
+
+.sftp-toolbar button {
+  -webkit-app-region: no-drag;
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.sftp-toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sftp-pathbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 8px 10px;
+}
+
+.sftp-path {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  min-width: 0;
+  font-family: SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+/*
+ * Only the middle of the path is ever dropped. The head shrinks long before the
+ * tail does, so the leading "/" — which is what says the path is absolute —
+ * and the folder actually being browsed are both always on screen.
+ */
+.sftp-path-head {
+  flex: 0 999 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sftp-path-tail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Sends the terminal to the folder on screen. */
+.sftp-cd {
+  flex: 0 0 auto;
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: inherit;
+  font-size: 11px;
+  padding: 2px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sftp-cd:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sftp-cd:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sftp-error {
+  margin: 0 10px 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  background: rgba(255, 95, 86, 0.15);
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.sftp-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sftp-row,
+.sftp-head {
+  display: grid;
+  /* One layout for both, so every value sits under the heading that names it. */
+  grid-template-columns: 18px minmax(0, 1fr) 68px 104px;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 10px;
+}
+
+.sftp-row {
+  cursor: default;
+  user-select: none;
+}
+
+/* A folder lights up when a drag is over it: the drop goes in there, not here. */
+.sftp-row.drop-into {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: var(--radius);
+}
+
+.sftp-row:hover {
+  background: var(--row-hover);
+}
+
+.sftp-row.selected {
+  background: var(--accent);
+  color: #fff;
+}
+
+.sftp-row.selected .sftp-size,
+.sftp-row.selected .sftp-date {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.sftp-icon {
+  font-size: 12px;
+}
+
+.sftp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sftp-size,
+.sftp-date {
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sftp-size {
+  text-align: right;
+}
+
+.sftp-empty {
+  padding: 18px 12px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.sftp-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.sftp-actions button {
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.sftp-actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sftp-count {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.sftp-transfers {
+  border-top: 1px solid var(--border);
+  padding: 8px 10px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.sftp-transfers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+
+.transfer {
+  margin-bottom: 6px;
+}
+
+.transfer-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.transfer-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transfer-status {
+  color: var(--text-dim);
+}
+
+.transfer-error .transfer-status {
+  color: var(--danger);
+}
+
+.transfer-bar {
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: var(--field-bg);
+  overflow: hidden;
+}
+
+.transfer-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s linear;
+}
+
+.sftp-drop-hint {
+  position: absolute;
+  inset: auto 12px 12px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  text-align: center;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+
+/* --------------------------------------------------- pressing a button */
+
+/*
+ * Every button in MOTERM pushes in when it is clicked.
+ *
+ * `:active` alone was not enough: a click is often over in a few frames, and
+ * the buttons that matter most here then go quiet while they talk to a server.
+ * `.pressed` is put on by hand at pointer-down and held long enough to be seen,
+ * so the answer to "did that register?" arrives before the server's does.
+ */
+button {
+  transition:
+    transform 0.06s ease,
+    filter 0.08s ease,
+    background-color 0.12s ease;
+}
+
+button:not(:disabled):active,
+button:not(:disabled).pressed {
+  transform: translateY(1px) scale(0.985);
+  filter: brightness(0.88);
+}
+
+button:not(:disabled).pressed {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* Work that outlives the click says so, rather than leaving a dead button. */
+@keyframes moterm-busy {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+button[data-busy='true'] {
+  animation: moterm-busy 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+  button[data-busy='true'] {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* ------------------------------------------------------------- tooltips */
+
+/*
+ * The app's own tooltip, drawn for every control that has something to say.
+ *
+ * It is in the DOM before it is visible so it can be measured and then placed;
+ * `opacity` and not `display`, because a box with no layout has no size to
+ * measure. Nothing here ever takes the pointer — the control underneath has to
+ * stay hoverable and clickable with its own tooltip on screen.
+ */
+.tooltip {
+  position: fixed;
+  z-index: 300;
+  max-width: 340px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.35;
+  /* Titles are written with newlines in them and are meant to keep them. */
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.tooltip.visible {
+  opacity: 1;
+}
+
+/* ----------------------------------------------- sftp column headings */
+
+.sftp-head {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-top: 1px solid var(--border);
+  background: var(--sidebar-bg);
+  user-select: none;
+}
+
+/*
+ * A heading is a button, because that is what it does: click it to sort on that
+ * column, click it again to turn the order round.
+ */
+.sftp-col {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 0;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.sftp-col:hover {
+  color: var(--text);
+}
+
+.sftp-col.sorted {
+  color: var(--accent);
+}
+
+.sftp-col-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sizes are read against each other, so they line up on the right — and so
+   does the heading above them. */
+.sftp-col-size {
+  justify-content: flex-end;
+}
+
+.sftp-col-arrow {
+  font-size: 8px;
+  line-height: 1;
+}
+
+/* What just happened, where an error would otherwise be. */
+.sftp-status {
+  margin: 0 10px 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  background: var(--field-bg);
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------- dropping onto a pane */
+
+/*
+ * A terminal that will take the files being dragged over it. What lands there
+ * goes into the folder that shell is in, so the pane itself is the target and
+ * says so.
+ */
+.terminal-pane.drop-target {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.pane-drop-hint {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  transform: translateX(-50%);
+  z-index: 5;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+/* A tab takes a drop for the terminal behind it, without switching to it first. */
+.tab.drop-target {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+
+/* ------------------------------------------------- dragging files out */
+
+/*
+ * While a drag is in flight the whole window says so, because the pointer is
+ * the thing being watched and a drag that shows nothing looks like a drag that
+ * did not happen.
+ */
+.dragging-out,
+.dragging-out * {
+  cursor: copy !important;
+}
+
+/* Text must not start selecting under a drag that began on a file row. */
+.dragging-out * {
+  user-select: none !important;
+}
+
+/*
+ * What is being carried, drawn under the pointer. Offset down and right so it
+ * never covers the thing the pointer is aimed at, and never takes a click.
+ */
+.drag-ghost {
+  position: fixed;
+  z-index: 400;
+  transform: translate(14px, 12px);
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 320px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 11.5px;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.drag-ghost-icon {
+  font-size: 12px;
+}
+
+.drag-ghost-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.drag-ghost-note {
+  opacity: 0.8;
+}
+
+
+/* ------------------------------------------------------------ this Mac */
+
+/*
+ * The local machine sits above the saved sessions and is not one of them: it
+ * needs no connecting to, cannot be edited, and is always there. A rule under
+ * it separates "this Mac" from "servers".
+ */
+.profile-row.local-row {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.local-dot {
+  background: var(--text-dim);
+}
+
+/* A local tab is not connected to anything, so its dot is not a link state. */
+.status-dot.local {
+  background: var(--text-dim);
+}
+
+.tab.tab-local .tab-title {
+  font-style: italic;
+}
+
+/* ------------------------------------------------------------- dividers */
+
+/*
+ * The draggable border between a side panel and the terminals.
+ *
+ * The hit area straddles the border — a one-pixel line cannot be grabbed — but
+ * only the grip inside it is ever painted, and only while the pointer is on it,
+ * so the window looks the same as it did before the handle existed.
+ */
+.pane-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  z-index: 20;
+  cursor: col-resize;
+  /* It sits over the title bar, which is a window-drag region. */
+  -webkit-app-region: no-drag;
+  display: flex;
+  justify-content: center;
+}
+
+.pane-resizer-left {
+  left: calc(var(--sidebar-width) - 4px);
+}
+
+.pane-resizer-right {
+  right: calc(var(--sftp-width) - 4px);
+}
+
+.pane-resizer-grip {
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+
+.pane-resizer:hover .pane-resizer-grip,
+.pane-resizer:focus-visible .pane-resizer-grip,
+.pane-resizer:active .pane-resizer-grip {
+  background: var(--accent);
+}
+
+.pane-resizer:focus-visible {
+  outline: none;
+}
+
+/* --------------------------------------------------------- context menu */
+
+.context-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+}
+
+.context-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: default;
+}
+
+.context-menu-item:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.context-menu-item:disabled {
+  opacity: 0.38;
+}
+
+.context-menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
