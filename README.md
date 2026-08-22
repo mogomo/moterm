@@ -25,6 +25,11 @@ Homebrew, no separate runtime.
 - [License](#license)
 
 ---
+<img width="924" height="520" alt="image" src="https://github.com/user-attachments/assets/1d192f96-9a90-4cbf-8ada-820bb0afd2b3" />
+
+<img width="963" height="542" alt="image" src="https://github.com/user-attachments/assets/8f4e37e3-8bb0-436d-b3a9-d269c0b8853c" />
+
+---
 
 ## What it does
 
