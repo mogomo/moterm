@@ -295,6 +295,11 @@ byte-for-byte.
 - macOS only for now.
 
 ---
+## Disclaimer
+
+This software is provided **“as is”**, without warranty of any kind, express or implied. Use of this software is entirely at your own risk. The author and contributors shall not be held responsible or liable for any damages, losses, failures, data loss, or other consequences arising from the use, misuse, or inability to use this software, to the fullest extent permitted by applicable law.
+
+---
 
 ## License
 
