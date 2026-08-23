@@ -6,6 +6,8 @@ import { useLayout, type SplitDirection } from '../state/layout.js'
 import { useMultiExec } from '../state/multiexec.js'
 import { useProfiles } from '../state/profiles.js'
 import { useSessions } from '../state/sessions.js'
+import { useCopyQueue, type CopyJob } from '../state/copy-queue.js'
+import { useDropConfirm } from '../state/drop-confirm.js'
 import { useSftp } from '../state/sftp.js'
 
 interface Scenario {
@@ -71,6 +73,20 @@ interface Scenario {
   middleClickPaste?: string
   /** Leave the right-click menu open over this surface, for a screenshot. */
   contextMenu?: 'terminal' | 'sftp' | 'sidebar'
+  /** Right-click the first file and open its "Send to" submenu, then stop. */
+  sendToMenu?: boolean
+  /** Leave the drop confirmation on screen instead of agreeing to it. */
+  keepDropConfirm?: boolean
+  /** Stop with the drag still in flight over a pane, for a screenshot. */
+  holdDrag?: boolean
+  /** Simulate a drag in from Finder, to prove the overlays follow it. */
+  finderDragOver?: boolean
+  /** Open the folder browser on the confirmation panel, and stop there. */
+  browseFolder?: boolean
+  /** Type this path into the file panel's path bar and press Return. */
+  typePath?: string
+  /** Fill the copy queue with made-up rows, to see the panel it draws. */
+  queueDemo?: boolean
 }
 
 /**
@@ -138,6 +154,269 @@ async function openContextMenu(selector: string): Promise<void> {
   await wait(500)
 }
 
+/**
+ * Answer the panel a drop puts up, having first said what it is offering.
+ *
+ * Nothing is transferred until this is agreed to, so every scenario that drops
+ * a file has to come through here — which is also the check that the panel
+ * appears at all, and that it names the right terminal.
+ */
+async function settleDropConfirm(keepOpen = false, browse = false): Promise<void> {
+  const shown = await waitFor(() => useDropConfirm.getState().plan !== null, 6000)
+  const plan = useDropConfirm.getState().plan
+  if (!shown || !plan) {
+    console.error('[dev] the drop confirmation never appeared')
+    return
+  }
+
+  const into =
+    plan.destination.kind === 'folder' ? plan.destination.path : "the terminal's own folder"
+  console.log(
+    `[dev] drop confirmation: ${JSON.stringify(plan.files)} from ${plan.source.label} ` +
+      `(${plan.source.folder ?? 'several folders'}) to ${plan.target.title} on ` +
+      `${plan.target.host}, into ${into}; crosses the network: ${plan.crossesNetwork}`
+  )
+  const options = [...document.querySelectorAll('.drop-confirm-option')].map((option) =>
+    option.textContent?.replace(/^[●○]/, '')
+  )
+  console.log(`[dev] destinations offered: ${JSON.stringify(options)}`)
+
+  if (browse) {
+    useDropConfirm.getState().setChoosingFolder(true)
+    await wait(1200)
+    const rows = [...document.querySelectorAll('.folder-picker-row')].map((row) => row.textContent)
+    console.log(`[dev] folder browser lists ${rows.length} folders: ${JSON.stringify(rows.slice(0, 5))}`)
+    return
+  }
+
+  if (keepOpen) return
+
+  useDropConfirm.getState().confirm()
+  // The panel is expected to be gone at once: agreeing to a copy hands it to
+  // the queue, and waiting for a transfer is not part of agreeing to one.
+  console.log(
+    `[dev] confirmed; panel closed immediately: ${useDropConfirm.getState().plan === null}` +
+      `; copies queued: ${useCopyQueue.getState().jobs.length}`
+  )
+
+  await waitFor(
+    () => useCopyQueue.getState().jobs.every((job) => job.status !== 'queued' && job.status !== 'running'),
+    30_000
+  )
+  const finished = useCopyQueue.getState().jobs.map((job) => `${job.status}${job.message ? `: ${job.message}` : ''}`)
+  console.log(`[dev] copies finished: ${JSON.stringify(finished)}`)
+}
+
+/**
+ * Right-click a file and open the menu of places it can be sent, then stop —
+ * so a screenshot catches the submenu as it actually is, built from the
+ * terminals that happen to be open at that moment.
+ */
+async function openSendToMenu(): Promise<void> {
+  await openContextMenu('.sftp-row')
+  const nest = document.querySelector<HTMLElement>('.context-menu-nest > .context-menu-item')
+  if (!nest) {
+    console.error('[dev] no "Send to" line in the right-click menu')
+    return
+  }
+
+  console.log(`[dev] menu offers ${JSON.stringify(nest.textContent)}`)
+  nest.click()
+  await wait(400)
+
+  const flyout = document.querySelector('.context-menu-flyout')
+  const lines = [...(flyout?.querySelectorAll('.context-menu-heading, .context-menu-item') ?? [])]
+  console.log(`[dev] send-to submenu: ${JSON.stringify(lines.map((line) => line.textContent))}`)
+}
+
+/**
+ * A drag in from another application, as the browser delivers it.
+ *
+ * This is the common case — files dragged out of Finder — and the one MOTERM
+ * does not drive itself: the events come from Chromium, the paths are withheld
+ * until the drop, and the pane the pointer is over has to be worked out from
+ * the pointer alone. What is checked here is that the overlays appear, follow
+ * the pointer from pane to pane without flickering, and go when the drag does.
+ */
+async function simulateFinderDrag(): Promise<void> {
+  const panes = [...document.querySelectorAll<HTMLElement>('.pane-group:not(.hidden) .terminal-pane')]
+  if (panes.length === 0) {
+    console.error('[dev] no terminal to drag over')
+    return
+  }
+
+  const transfer = new DataTransfer()
+  transfer.items.add(new File(['x'], 'from-finder.txt', { type: 'text/plain' }))
+
+  const dragOver = (x: number, y: number): void => {
+    document.elementFromPoint(x, y)?.dispatchEvent(
+      new DragEvent('dragover', { dataTransfer: transfer, clientX: x, clientY: y, bubbles: true, cancelable: true })
+    )
+  }
+
+  const centreOf = (pane: HTMLElement): { x: number; y: number } => {
+    const box = pane.getBoundingClientRect()
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  }
+
+  const first = centreOf(panes[0]!)
+  let flickers = 0
+  for (let step = 0; step < 8; step += 1) {
+    dragOver(first.x + step, first.y)
+    await wait(30)
+    if (document.querySelector('.pane-drop-overlay.over') === null) flickers += 1
+  }
+
+  console.log(
+    `[dev] finder drag: ${document.querySelectorAll('.pane-drop-overlay').length} panes offering, ` +
+      `lit pane stayed lit across ${8 - flickers}/8 moves`
+  )
+
+  // Over the second pane, if there is one: the highlight should move with it.
+  const second = panes[1]
+  if (second) {
+    const point = centreOf(second)
+    dragOver(point.x, point.y)
+    await wait(60)
+    console.log(
+      `[dev] highlight followed to the second pane: ` +
+        `${second.querySelector('.pane-drop-overlay.over') !== null}`
+    )
+  }
+
+  // Escape cancels a drag; the overlays go with it.
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await wait(100)
+  console.log(
+    `[dev] overlays gone once the drag is cancelled: ` +
+      `${document.querySelector('.pane-drop-overlay') === null}`
+  )
+}
+
+/**
+ * Type a path into the file panel's bar, the way a person would.
+ *
+ * Through the real elements — click the bar, type into the field it becomes,
+ * press Return — so this exercises the bar itself and not just the store.
+ */
+async function typeIntoPathBar(path: string): Promise<void> {
+  const bar = document.querySelector<HTMLElement>('.sftp-pathbar .sftp-path')
+  if (!bar) {
+    console.error('[dev] no path bar to type into')
+    return
+  }
+
+  const before = useSftp.getState().cwd
+  bar.click()
+  await wait(200)
+
+  const field = document.querySelector<HTMLInputElement>('.sftp-path-input')
+  if (!field) {
+    console.error('[dev] the path bar did not become a field')
+    return
+  }
+
+  // React owns the value, so set it the way React's own listener will see.
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    'value'
+  )?.set
+  setter?.call(field, path)
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  await wait(100)
+
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await waitFor(() => useSftp.getState().cwd !== before, 8000)
+  await wait(400)
+
+  console.log(
+    `[dev] typed ${JSON.stringify(path)} into the path bar: ${before} -> ${useSftp.getState().cwd}` +
+      `; bar is a field again: ${document.querySelector('.sftp-path-input') !== null}`
+  )
+}
+
+/**
+ * Put made-up copies in the queue, purely so the panel can be looked at.
+ *
+ * A copy that crosses a network is the only kind with bytes to count, and a
+ * scenario running against this Mac alone has none — so the rows are staged by
+ * hand here. Nothing is transferred and no shell is written to: this draws the
+ * panel and nothing else. Dev-only, like everything in this file.
+ */
+function fillQueueForScreenshot(): void {
+  const target = {
+    sessionId: 'demo',
+    title: 'web-01',
+    host: 'web-01.example',
+    connectionId: 'demo-connection',
+    local: false,
+    directory: { known: true, path: '/srv/app', label: '/srv/app', source: 'shell' as const },
+    activity: 'unknown' as const,
+    usable: true,
+    reason: null
+  }
+
+  const plan = (id: string, files: string[]): CopyJob['plan'] => ({
+    id,
+    files,
+    source: { connectionId: 'local', paths: files.map((f) => `/Users/me/${f}`), label: 'this Mac' },
+    target,
+    destination: { kind: 'shell' },
+    action: 'copy',
+    crossesNetwork: true
+  })
+
+  const jobs: CopyJob[] = [
+    {
+      id: 'demo-1',
+      plan: plan('demo-1', ['release-2026.tar.gz']),
+      status: 'running',
+      phase: 'sending',
+      stopping: false,
+      queuedAt: 0,
+      startedAt: 0
+    },
+    {
+      id: 'demo-2',
+      plan: plan('demo-2', ['nginx.conf', 'app.env', 'certs.pem']),
+      status: 'queued',
+      phase: null,
+      stopping: false,
+      queuedAt: 0
+    },
+    {
+      id: 'demo-3',
+      plan: plan('demo-3', ['notes.txt']),
+      status: 'done',
+      phase: null,
+      stopping: false,
+      queuedAt: 0,
+      finishedAt: 0
+    }
+  ]
+
+  useCopyQueue.setState({
+    jobs,
+    transfers: {
+      'demo-1': [
+        {
+          id: 'demo-t1',
+          jobId: 'demo-1',
+          connectionId: 'demo-connection',
+          direction: 'upload',
+          localPath: '/Users/me/release-2026.tar.gz',
+          remotePath: '/tmp/moterm-drop-ab12/release-2026.tar.gz',
+          bytesTransferred: 41_400_000,
+          totalBytes: 96_000_000,
+          bytesPerSecond: 3_100_000,
+          status: 'active',
+          startedAt: 0
+        }
+      ]
+    }
+  })
+}
+
 async function waitFor(predicate: () => boolean, timeoutMs = 20_000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
@@ -151,7 +430,11 @@ async function waitFor(predicate: () => boolean, timeoutMs = 20_000): Promise<bo
  * Drag the first file in the panel onto the terminal in front, with real
  * pointer events — the threshold, the ghost, the highlighting and the drop.
  */
-async function dragFirstFileOntoTerminal(): Promise<void> {
+async function dragFirstFileOntoTerminal(
+  keepConfirm = false,
+  hold = false,
+  browse = false
+): Promise<void> {
     const row = [...document.querySelectorAll<HTMLElement>('.sftp-row')].find(
       (element) => element.querySelector('.sftp-icon')?.textContent !== '📁'
     )
@@ -175,6 +458,8 @@ async function dragFirstFileOntoTerminal(): Promise<void> {
       )
 
       let sawGhostImmediately = false
+      let overlays = 0
+      let litUnderPointer = false
       for (let step = 1; step <= 10; step += 1) {
         window.dispatchEvent(
           new PointerEvent('pointermove', {
@@ -187,19 +472,38 @@ async function dragFirstFileOntoTerminal(): Promise<void> {
         // One frame after the first move past the threshold there must already
         // be something under the pointer — that is the whole point of it.
         if (step === 1) sawGhostImmediately = document.querySelector('.drag-ghost') !== null
+        // Once the pointer is over the terminal, every visible pane should be
+        // wearing an overlay and the one under the pointer should be lit.
+        if (step === 10) {
+          overlays = document.querySelectorAll('.pane-drop-overlay').length
+          litUnderPointer = document.querySelector('.pane-drop-overlay.over') !== null
+        }
       }
 
       const ghost = document.querySelector('.drag-ghost')
       console.log(
         `[dev] drag shows under the pointer at once: ${sawGhostImmediately}; ` +
           `ghost now reads ${ghost ? JSON.stringify(ghost.textContent) : 'nothing'}; ` +
-          `terminal marked as the target: ${pane.classList.contains('drop-target')}`
+          `terminal marked as the target: ${pane.classList.contains('drop-target')}; ` +
+          `panes offering themselves: ${overlays}; the one under the pointer is lit: ${litUnderPointer}`
       )
+
+      if (hold) {
+        // Stop here, mid-gesture: every pane is wearing its overlay and one of
+        // them is lit. Nothing has been dropped and nothing will be.
+        console.log('[dev] holding the drag over the terminal')
+        return
+      }
 
       window.dispatchEvent(
         new PointerEvent('pointerup', { ...options, clientX: endX, clientY: endY, button: 0 })
       )
-      await wait(1500)
+      await wait(400)
+      // The overlays belong to the drag and go with it, however it ended.
+      console.log(
+        `[dev] overlays cleared with the drag: ${document.querySelector('.pane-drop-overlay') === null}`
+      )
+      await settleDropConfirm(keepConfirm || browse, browse)
       const clearedAtOnce = document.querySelector('.drag-ghost') === null
       // Staging keeps running after a drop on a terminal, which needs none of
       // it. Long enough for it to land, then the ghost must still be gone.
@@ -263,7 +567,16 @@ export async function runDevScenario(json: string): Promise<void> {
       await wait(2000)
     }
 
-    if (scenario.localDrag) await dragFirstFileOntoTerminal()
+    if (scenario.localDrag)
+      await dragFirstFileOntoTerminal(
+        scenario.keepDropConfirm,
+        scenario.holdDrag,
+        scenario.browseFolder
+      )
+    if (scenario.queueDemo) fillQueueForScreenshot()
+    if (scenario.typePath) await typeIntoPathBar(scenario.typePath)
+    if (scenario.sendToMenu) await openSendToMenu()
+    if (scenario.finderDragOver) await simulateFinderDrag()
     return
   }
 
@@ -373,16 +686,22 @@ export async function runDevScenario(json: string): Promise<void> {
     }
   }
 
-  if (scenario.sftpDragToTerminal) await dragFirstFileOntoTerminal()
+  // A drag that is going to be held for a screenshot runs last of all, once
+  // the panes are laid out the way the scenario asked for.
+  if (scenario.sftpDragToTerminal && !scenario.holdDrag) {
+    await dragFirstFileOntoTerminal(scenario.keepDropConfirm, false, scenario.browseFolder)
+  }
 
   if (scenario.dropLocalFile) {
     const target = useSessions.getState().activeId
     if (target) {
       await dropOntoTerminal(target, [scenario.dropLocalFile])
-      await wait(2500)
+      await settleDropConfirm(scenario.keepDropConfirm)
       console.log(`[dev] dropped ${scenario.dropLocalFile} from this Mac onto the terminal`)
     }
   }
+
+  if (scenario.sendToMenu) await openSendToMenu()
 
   if (scenario.sftpPrompt) {
     const first = useSftp.getState().entries.find((entry) => entry.kind === 'file')
@@ -471,6 +790,15 @@ export async function runDevScenario(json: string): Promise<void> {
   if (scenario.overview) {
     useLayout.getState().setOverview(true)
     await wait(600)
+  }
+
+  if (scenario.typePath) await typeIntoPathBar(scenario.typePath)
+
+  if (scenario.finderDragOver) await simulateFinderDrag()
+
+  if (scenario.sftpDragToTerminal && scenario.holdDrag) {
+    await dragFirstFileOntoTerminal(scenario.keepDropConfirm, true)
+    return
   }
 
   if (!scenario.multiExecCommand) return

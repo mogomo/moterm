@@ -128,6 +128,18 @@ export function Preferences({ open, prefs, onClose, onSave }: PreferencesProps):
           Ask before closing a connected tab
         </label>
 
+        <label
+          className="checkbox-row"
+          title="A drop on a terminal runs a command in a live shell. With this on, MOTERM shows what it is about to do — which files, from where, into which folder on which host — and does nothing until you agree."
+        >
+          <input
+            type="checkbox"
+            checked={draft.confirmFileDrops}
+            onChange={(e) => setDraft((prev) => ({ ...prev, confirmFileDrops: e.target.checked }))}
+          />
+          Confirm file drops on terminals
+        </label>
+
         <p className="hint" style={{ marginTop: 12 }}>
           Text size can also be changed at any time with ⌘+ and ⌘− (⌘0 resets), and
           appearance with ⌘⌥D and ⌘⌥L. Open terminals update in place — scrollback is kept.

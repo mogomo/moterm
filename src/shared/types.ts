@@ -174,11 +174,24 @@ export type TransferStatus = 'queued' | 'active' | 'done' | 'error' | 'cancelled
 export interface TransferState {
   id: string
   connectionId: string
+  /**
+   * The copy this file belongs to, when it is one step of a larger one.
+   *
+   * A copy to a terminal can be several files over two hops; tagging them lets
+   * the queue show one row for the copy rather than a row per file, and lets a
+   * cancel find every file still to come.
+   */
+  jobId?: string
   direction: TransferDirection
   localPath: string
   remotePath: string
   bytesTransferred: number
   totalBytes: number
+  /**
+   * How fast it is going right now, measured over the last few seconds rather
+   * than averaged over the whole transfer. Absent until there is enough to say.
+   */
+  bytesPerSecond?: number
   status: TransferStatus
   message?: string
   startedAt: number
@@ -226,6 +239,13 @@ export interface AppPrefs {
   layout: LayoutPrefs
   /** Confirm before closing a tab with a live connection. */
   confirmOnClose: boolean
+  /**
+   * Show the confirmation panel before files dropped on a terminal are put
+   * anywhere. On by default: a drop is a command about to be typed into a live
+   * shell, and which shell it lands in is decided by where a pointer happened
+   * to be when a button came up.
+   */
+  confirmFileDrops: boolean
   /** Seconds between SSH keepalives; 0 disables. */
   keepaliveInterval: number
 }
@@ -261,5 +281,6 @@ export const DEFAULT_PREFS: AppPrefs = {
     sftpWidth: DEFAULT_SFTP_WIDTH
   },
   confirmOnClose: true,
+  confirmFileDrops: true,
   keepaliveInterval: 30
 }

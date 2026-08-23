@@ -16,16 +16,25 @@ import { loadTestHost, testProfile } from './helpers/test-host.js'
  */
 const target = loadTestHost()
 const describeLive = target ? describe : describe.skip
+/**
+ * Stands in for the host when there is none.
+ *
+ * A skipped `describe` still has its body evaluated while tests are collected,
+ * so reaching into a null host here fails the whole file on any machine with no
+ * test server — which is precisely the machine the suite is meant to skip on.
+ */
+const liveHost = target ?? { host: 'unconfigured', port: 22, username: 'nobody', password: '' }
+
 
 describeLive('SFTP (live host)', () => {
-  const profile = testProfile(target!)
+  const profile = testProfile(liveHost)
   let connection: SshConnection
   let sftp: SftpService
   let remoteRoot: string
   let localDir: string
 
   const vault = {
-    get: () => target!.password,
+    get: () => liveHost.password,
     set: async () => {},
     clear: async () => {},
     has: () => true,
@@ -170,6 +179,6 @@ describeLive('SFTP (live host)', () => {
     expect(entry!.size).toBe(14)
     expect(entry!.mode & 0o777).toBeGreaterThan(0)
     expect(entry!.modifiedAt).toBeGreaterThan(0)
-    expect(entry!.owner).toBe(target!.username)
+    expect(entry!.owner).toBe(liveHost.username)
   }, 30_000)
 })

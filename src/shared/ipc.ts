@@ -57,6 +57,8 @@ export const IpcChannel = {
   SftpUpload: 'sftp:upload',
   SftpDownload: 'sftp:download',
   SftpCancelTransfer: 'sftp:cancel-transfer',
+  /** Drop every file of one copy that has not started yet. */
+  SftpCancelJob: 'sftp:cancel-job',
 
   // native shell integration
   DialogPickFiles: 'dialog:pick-files',
@@ -68,6 +70,9 @@ export const IpcChannel = {
   ShellStartDrag: 'shell:start-drag',
   ShellRevealFile: 'shell:reveal-file',
   ShellHomeDir: 'shell:home-dir',
+  /* Where a terminal on this Mac currently is. Only the main process can ask
+     the operating system about one of its own child processes. */
+  ShellSessionCwd: 'shell:session-cwd',
 
   // system clipboard (the real pasteboard, shared with every other Mac app)
   ClipboardRead: 'clipboard:read',
@@ -165,21 +170,44 @@ export interface MotermApi {
     mkdir(connectionId: string, path: string): Promise<void>
     rename(connectionId: string, from: string, to: string): Promise<void>
     remove(connectionId: string, path: string, recursive: boolean): Promise<void>
-    upload(connectionId: string, localPaths: string[], remoteDir: string): Promise<string[]>
-    download(connectionId: string, remotePaths: string[], localDir: string): Promise<string[]>
+    /** `jobId` ties these files to one copy, for the queue and for cancelling. */
+    upload(
+      connectionId: string,
+      localPaths: string[],
+      remoteDir: string,
+      jobId?: string
+    ): Promise<string[]>
+    download(
+      connectionId: string,
+      remotePaths: string[],
+      localDir: string,
+      jobId?: string
+    ): Promise<string[]>
     cancelTransfer(transferId: string): Promise<void>
+    /** Stops the files of one copy that have not started; returns how many. */
+    cancelJob(jobId: string): Promise<number>
   }
   shell: {
     /** Native open panel; returns [] when the user cancels. */
     pickFiles(): Promise<string[]>
     pickDirectory(): Promise<string | null>
     /** Download remote files to a temporary folder so a drag can carry them. */
-    stageForDrag(connectionId: string, remotePaths: string[]): Promise<DragStaging>
+    stageForDrag(
+      connectionId: string,
+      remotePaths: string[],
+      jobId?: string
+    ): Promise<DragStaging>
     /** Begin the native drag that hands those staged files to Finder. */
     startDrag(localPaths: string[]): Promise<void>
     revealFile(path: string): Promise<void>
     /** This Mac's home folder; the renderer is sandboxed and cannot ask itself. */
     homeDir(): Promise<string>
+    /**
+     * The working directory of a terminal on this Mac, or null when the answer
+     * is not available — a session on a server, a shell that has just exited.
+     * Null means unknown, and unknown is shown as unknown rather than guessed.
+     */
+    sessionCwd(sessionId: string): Promise<string | null>
   }
   clipboard: {
     /** The system pasteboard, so a copy here is a paste in any other app. */

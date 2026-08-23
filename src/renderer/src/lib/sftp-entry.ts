@@ -6,6 +6,7 @@
  * name can be read back in full without opening anything.
  */
 
+import { displayName, displayPath } from '../../../shared/names.js'
 import type { SftpEntry } from '../../../shared/types.js'
 
 export function formatSize(bytes: number): string {
@@ -18,6 +19,20 @@ export function formatSize(bytes: number): string {
     unit += 1
   }
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`
+}
+
+/**
+ * How fast something is going, in the units it deserves.
+ *
+ * Measured over the last few seconds rather than averaged over the whole
+ * transfer, so a link that has slowed says so — see main/sftp/rate.ts. Null
+ * comes back as a dash: a transfer that has not been running long enough to
+ * have a speed has no speed to show, and "0 B/s" would be a claim about the
+ * link rather than an admission that the answer is not in yet.
+ */
+export function formatRate(bytesPerSecond: number | null | undefined): string {
+  if (bytesPerSecond === null || bytesPerSecond === undefined) return '—'
+  return `${formatSize(Math.round(bytesPerSecond))}/s`
 }
 
 /** rwxr-xr-x from the mode bits, as an ls-style string. */
@@ -36,7 +51,7 @@ export function kindLabel(entry: SftpEntry): string {
     case 'directory':
       return 'Folder'
     case 'symlink':
-      return entry.linkTarget ? `Symlink to ${entry.linkTarget}` : 'Symlink'
+      return entry.linkTarget ? `Symlink to ${displayName(entry.linkTarget)}` : 'Symlink'
     case 'file':
       return 'File'
     default:
@@ -61,6 +76,7 @@ export function entryTooltip(entry: SftpEntry, modified = ''): string {
   if (modified) facts.push(modified)
 
   // Name and path on their own lines: the path is the long one, and putting it
-  // under the name keeps the name readable when the path wraps.
-  return `${entry.name}\n${entry.path}\n${facts.join(' · ')}`
+  // under the name keeps the name readable when the path wraps. Both are the
+  // server's own strings, so both are checked before they are shown.
+  return `${displayName(entry.name)}\n${displayPath(entry.path)}\n${facts.join(' · ')}`
 }

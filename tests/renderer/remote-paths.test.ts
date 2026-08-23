@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   basenameOf,
   cdCommandFor,
-  copyIntoCwdCommand,
-  moveIntoCwdCommand,
+  copyFilesCommand,
+  moveFilesCommand,
+  moveFromStagingCommand,
   normalizeRemotePath,
   parentOfRemotePath,
   quoteShellArgument,
@@ -85,21 +86,61 @@ describe('putting dropped files into a shell\'s own folder', () => {
   it('copies into the folder the shell is in, not one MOTERM guessed at', () => {
     // `.` and never an absolute path: the shell resolves it to wherever the
     // person actually is, which is the one thing this side cannot know.
-    expect(copyIntoCwdCommand(['/srv/app/config.yml'])).toBe("cp -R -- '/srv/app/config.yml' .\n")
-    expect(copyIntoCwdCommand(['/a/one', '/a/two'])).toBe("cp -R -- '/a/one' '/a/two' .\n")
+    expect(copyFilesCommand(['/srv/app/config.yml'])).toBe("cp -R -- '/srv/app/config.yml' .\n")
+    expect(copyFilesCommand(['/a/one', '/a/two'])).toBe("cp -R -- '/a/one' '/a/two' .\n")
+  })
+
+  it('copies into a folder that was chosen, written out in full', () => {
+    // The other kind of destination: not "where the shell is" but a folder
+    // somebody picked, which is a path and is quoted like any other.
+    expect(copyFilesCommand(['/srv/app/config.yml'], '/etc/backup')).toBe(
+      "cp -R -- '/srv/app/config.yml' '/etc/backup'\n"
+    )
+    expect(copyFilesCommand(['/a/one'], "/tmp/it's here")).toBe(
+      "cp -R -- '/a/one' '/tmp/it'\\''s here'\n"
+    )
+  })
+
+  it('moves into a chosen folder just as it copies into one', () => {
+    expect(moveFilesCommand(['/srv/a.txt'], '/srv/archive')).toBe(
+      "mv -- '/srv/a.txt' '/srv/archive'\n"
+    )
+    expect(moveFilesCommand(['/srv/a.txt'])).toBe("mv -- '/srv/a.txt' .\n")
   })
 
   it('moves what was uploaded into place and takes the staging folder away', () => {
-    const line = moveIntoCwdCommand(['/tmp/moterm-drop-ab12/x.txt'], '/tmp/moterm-drop-ab12')
+    const line = moveFromStagingCommand(['/tmp/moterm-drop-ab12/x.txt'], '/tmp/moterm-drop-ab12')
     expect(line).toBe(
       "mv -- '/tmp/moterm-drop-ab12/x.txt' . ; rmdir -- '/tmp/moterm-drop-ab12' 2>/dev/null\n"
     )
   })
 
+  it('empties the staging folder into a chosen folder, and still removes it', () => {
+    const line = moveFromStagingCommand(
+      ['/tmp/moterm-drop-ab12/x.txt'],
+      '/tmp/moterm-drop-ab12',
+      '/srv/incoming'
+    )
+    expect(line).toBe(
+      "mv -- '/tmp/moterm-drop-ab12/x.txt' '/srv/incoming' ; rmdir -- '/tmp/moterm-drop-ab12' 2>/dev/null\n"
+    )
+  })
+
+  it('cannot be talked into running a second command by a chosen folder', () => {
+    // A folder is picked out of a listing on a server, so it is that server's
+    // string — untrusted in exactly the way a filename is.
+    for (const hostile of ['/tmp/; rm -rf ~', '/tmp/$(id)', "/tmp/'; id; '"]) {
+      const line = copyFilesCommand(['/srv/a.txt'], hostile)
+      expect(line.startsWith("cp -R -- '/srv/a.txt' '")).toBe(true)
+      const quotes = line.replace(/'\\''/g, '').split("'").length - 1
+      expect(quotes % 2).toBe(0)
+    }
+  })
+
   it('cannot be talked into running a second command by a filename', () => {
     for (const hostile of ['/tmp/; rm -rf ~', '/tmp/$(id)', '/tmp/`id`', "/tmp/'; id; '"]) {
-      const copy = copyIntoCwdCommand([hostile])
-      const moved = moveIntoCwdCommand([hostile], '/tmp/staging')
+      const copy = copyFilesCommand([hostile])
+      const moved = moveFromStagingCommand([hostile], '/tmp/staging')
 
       expect(copy.startsWith("cp -R -- '")).toBe(true)
       expect(copy.endsWith("' .\n")).toBe(true)

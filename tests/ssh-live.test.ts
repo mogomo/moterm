@@ -20,15 +20,24 @@ import { loadTestHost, testProfile } from './helpers/test-host.js'
  */
 const target = loadTestHost()
 const describeLive = target ? describe : describe.skip
+/**
+ * Stands in for the host when there is none.
+ *
+ * A skipped `describe` still has its body evaluated while tests are collected,
+ * so reaching into a null host here fails the whole file on any machine with no
+ * test server — which is precisely the machine the suite is meant to skip on.
+ */
+const liveHost = target ?? { host: 'unconfigured', port: 22, username: 'nobody', password: '' }
+
 
 describeLive('SSH connection (live host)', () => {
-  const profile = testProfile(target!)
+  const profile = testProfile(liveHost)
   let connection: SshConnection
   let knownHosts: string
 
   /** Vault stand-in that hands back the test password. */
   const vault = {
-    get: (id: string) => (id === profile.id ? target!.password : undefined),
+    get: (id: string) => (id === profile.id ? liveHost.password : undefined),
     set: async () => {},
     clear: async () => {},
     has: () => true,
@@ -61,7 +70,7 @@ describeLive('SSH connection (live host)', () => {
   it('records the accepted host key so the next connect is silent', async () => {
     const { readFile } = await import('node:fs/promises')
     const recorded = await readFile(knownHosts, 'utf8')
-    expect(recorded).toContain(target!.host)
+    expect(recorded).toContain(liveHost.host)
     expect(recorded.trim().split(/\s+/)).toHaveLength(3)
   })
 

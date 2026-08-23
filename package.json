@@ -1,6 +1,6 @@
 {
   "name": "moterm",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "description": "MOTERM — SSH sessions, Multi-Exec, and integrated SFTP in one native-feeling app",
   "main": "./out/main/index.js",
   "author": "Mo",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
@@ -6,6 +6,11 @@ import '@xterm/xterm/css/xterm.css'
 import type { TerminalPrefs } from '../../../shared/types.js'
 import { copyText } from '../lib/edit-actions.js'
 import { carriesFiles, dropOntoTerminal, localPathsFrom } from '../lib/file-drop.js'
+import { UNKNOWN_DIRECTORY_SHORT } from '../lib/send-targets.js'
+import { useSendTarget } from '../lib/use-targets.js'
+import { useFileDrag } from '../state/file-drag.js'
+import { useSessions } from '../state/sessions.js'
+import { useShellState } from '../state/shell-state.js'
 import { SELECT_TO_COPY_DELAY } from '../lib/select-to-copy.js'
 import { attachSink, detachSink, stringToBase64 } from '../lib/terminal-bus.js'
 import { registerTerminal, unregisterTerminal } from '../lib/terminal-registry.js'
@@ -63,8 +68,24 @@ export function TerminalView({
   const baseSizeRef = useRef(prefs.fontSize)
   baseSizeRef.current = prefs.fontSize
 
-  /** True while a file drag is hovering this pane, waiting to be let go. */
-  const [dropTarget, setDropTarget] = useState(false)
+  /*
+   * Every pane is a drop target for as long as a file drag is in flight, and
+   * says what it is: which session, on which machine, in which folder. Which
+   * pane the pointer is over is decided once, centrally, from the pointer's
+   * position — not by each pane watching the pointer cross its own children,
+   * which is what used to make the highlight blink. See state/file-drag.ts.
+   */
+  const dragging = useFileDrag((state) => state.active)
+  const dragOver = useFileDrag((state) => state.active && state.overSessionId === sessionId)
+  const target = useSendTarget(sessionId)
+  const canTakeDrop = target?.usable ?? false
+
+  // A shell on this Mac can be asked where it is; one on a server can only be
+  // taken at its word, and says nothing unless it has been set up to. Asking
+  // when a drag starts keeps the overlay's answer current without polling.
+  useEffect(() => {
+    if (dragging) void useShellState.getState().probe(sessionId)
+  }, [dragging, sessionId])
 
   const excluded = useMultiExec((state) => state.excluded.includes(sessionId))
   const broadcasting = useMultiExec(
@@ -227,34 +248,69 @@ export function TerminalView({
     <div
       ref={paneRef}
       className={`terminal-pane ${marked ? 'marked' : ''} ${focused ? 'focused' : ''} ${
-        dropTarget ? 'drop-target' : ''
+        dragOver && canTakeDrop ? 'drop-target' : ''
       }`}
       // How anything outside this component finds the terminal in this pane.
       data-session-id={sessionId}
       onMouseDown={() => onFocusRequest?.(sessionId)}
       /* Files dropped here land in whatever folder this shell is in — from the
-         file panel, from another server's panel, or straight out of Finder. */
+         file panel, from another server's panel, or straight out of Finder.
+         Nothing runs on the drop itself: it opens the confirmation panel. */
       onDragOver={(e) => {
         if (!carriesFiles(e.dataTransfer)) return
         e.preventDefault()
-        e.dataTransfer.dropEffect = 'copy'
-        setDropTarget(true)
-      }}
-      onDragLeave={(e) => {
-        // Ignore the pointer merely crossing between children of the pane.
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget(false)
+        e.dataTransfer.dropEffect = canTakeDrop ? 'copy' : 'none'
       }}
       onDrop={(e) => {
         e.preventDefault()
-        setDropTarget(false)
+        if (!canTakeDrop) {
+          useSessions.setState({
+            notice: {
+              level: 'warn',
+              message: 'That terminal cannot take files right now',
+              detail: target?.reason ?? 'It is not connected.'
+            }
+          })
+          return
+        }
         onFocusRequest?.(sessionId)
         void dropOntoTerminal(sessionId, localPathsFrom(e.dataTransfer))
       }}
     >
       <div ref={hostRef} className="terminal-host" />
 
-      {dropTarget && (
-        <div className="pane-drop-hint">Drop to copy into this terminal&apos;s folder</div>
+      {/*
+        What this pane is, while something is being dragged over the window.
+        Shown on every pane at once so the choice is between named places
+        rather than between rectangles, and dimmed on the ones the pointer is
+        not over. A pane that cannot take the drop says why instead of going
+        quiet — a terminal whose connection has dropped is the case that
+        matters, and silence there reads as a bug.
+      */}
+      {dragging && showing && target && (
+        <div
+          className={`pane-drop-overlay ${dragOver ? 'over' : ''} ${
+            canTakeDrop ? '' : 'unavailable'
+          }`}
+        >
+          <div className="pane-drop-card">
+            <span className="pane-drop-name">{target.title}</span>
+            {/* A tab named after its host does not need to say the host again. */}
+            {target.title !== target.host && (
+              <span className="pane-drop-host">{target.host}</span>
+            )}
+            <span className="pane-drop-dir" title={target.directory.label}>
+              {target.directory.known ? target.directory.label : UNKNOWN_DIRECTORY_SHORT}
+            </span>
+            <span className="pane-drop-note">
+              {canTakeDrop
+                ? dragOver
+                  ? 'Let go to send here'
+                  : 'Drop here'
+                : (target.reason ?? 'Not available.')}
+            </span>
+          </div>
+        </div>
       )}
 
       <div className="pane-footer">

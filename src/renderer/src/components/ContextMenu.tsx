@@ -1,5 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { isSeparator, useContextMenu } from '../state/context-menu.js'
+import {
+  isHeading,
+  isSeparator,
+  isSubmenu,
+  useContextMenu,
+  type MenuEntry
+} from '../state/context-menu.js'
 
 /**
  * The right-click menu.
@@ -7,8 +13,8 @@ import { isSeparator, useContextMenu } from '../state/context-menu.js'
  * It is drawn by the app rather than by the system because what it can offer
  * depends on things only the renderer knows — whether a terminal has a
  * selection, whether the file under the pointer has a remote path worth
- * copying — and because a native popup would take the keyboard away from the
- * terminal underneath it.
+ * copying, which terminals are open and where they are — and because a native
+ * popup would take the keyboard away from the terminal underneath it.
  */
 export function ContextMenu(): React.JSX.Element | null {
   const { open, x, y, entries, close } = useContextMenu()
@@ -60,27 +66,89 @@ export function ContextMenu(): React.JSX.Element | null {
       style={{ left: placement.left, top: placement.top }}
       onContextMenu={(event) => event.preventDefault()}
     >
-      {entries.map((entry) =>
-        isSeparator(entry) ? (
-          <div key={entry.id} className="context-menu-separator" />
-        ) : (
+      <MenuItems entries={entries} onChose={close} />
+    </div>
+  )
+}
+
+/** One level of the menu. A submenu renders the same component again. */
+function MenuItems({
+  entries,
+  onChose
+}: {
+  entries: MenuEntry[]
+  onChose: () => void
+}): React.JSX.Element {
+  /** The submenu that is open, if any. Only ever one at a time. */
+  const [openId, setOpenId] = useState<string | null>(null)
+
+  return (
+    <>
+      {entries.map((entry) => {
+        if (isSeparator(entry)) {
+          return <div key={entry.id} className="context-menu-separator" />
+        }
+
+        if (isHeading(entry)) {
+          return (
+            <div key={entry.id} className="context-menu-heading">
+              {entry.heading}
+            </div>
+          )
+        }
+
+        if (isSubmenu(entry)) {
+          const showing = openId === entry.id
+          return (
+            <div
+              key={entry.id}
+              className="context-menu-nest"
+              onMouseEnter={() => setOpenId(entry.id)}
+              onMouseLeave={() => setOpenId((current) => (current === entry.id ? null : current))}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                aria-expanded={showing}
+                className={`context-menu-item ${showing ? 'open' : ''}`}
+                disabled={!entry.enabled}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setOpenId(showing ? null : entry.id)}
+              >
+                {entry.label}
+                <span className="context-menu-arrow">▸</span>
+              </button>
+
+              {showing && entry.enabled && (
+                <div className="context-menu context-menu-flyout" role="menu">
+                  <MenuItems entries={entry.entries} onChose={onChose} />
+                </div>
+              )}
+            </div>
+          )
+        }
+
+        return (
           <button
             key={entry.id}
             type="button"
             role="menuitem"
             className="context-menu-item"
             disabled={!entry.enabled}
+            title={entry.detail}
             // Keep the focus where it was: the action is about to act on it.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               entry.run()
-              close()
+              onChose()
             }}
           >
-            {entry.label}
+            <span className="context-menu-label">{entry.label}</span>
+            {entry.detail && <span className="context-menu-detail">{entry.detail}</span>}
           </button>
         )
-      )}
-    </div>
+      })}
+    </>
   )
 }

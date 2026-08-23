@@ -53,6 +53,14 @@ export class ConnectionManager {
   private readonly localFiles = new LocalFileService()
   private readonly connections = new Map<string, SshConnection>()
   private readonly sessions = new Map<string, TerminalSession>()
+  /**
+   * The process id behind each local terminal.
+   *
+   * Kept so the operating system can be asked where that shell currently is —
+   * the one machine whose shells do not have to volunteer the answer. See
+   * local/cwd.ts.
+   */
+  private readonly localShellPids = new Map<string, number>()
 
   constructor(private readonly ctx: AppContext) {
     this.broker = new PromptBroker((channel, payload) => ctx.broadcast(channel, payload))
@@ -120,6 +128,7 @@ export class ConnectionManager {
           this.ctx.broadcast(IpcChannel.EvtSession, state)
           if (state.status === 'closed') {
             this.sessions.delete(state.id)
+            this.localShellPids.delete(state.id)
             this.multiExec.forget(state.id)
             this.publishLocalConnection()
           }
@@ -129,9 +138,15 @@ export class ConnectionManager {
     )
 
     this.sessions.set(session.id, session)
+    this.localShellPids.set(session.id, pty.pid)
     this.ctx.broadcast(IpcChannel.EvtSession, session.state())
     this.publishLocalConnection()
     return session.id
+  }
+
+  /** The shell process behind a local terminal, if this session is one. */
+  localShellPid(sessionId: string): number | undefined {
+    return this.localShellPids.get(sessionId)
   }
 
   async openSession(connectionId: string): Promise<string> {
@@ -184,6 +199,7 @@ export class ConnectionManager {
     if (!session) return
     session.close()
     this.sessions.delete(sessionId)
+    this.localShellPids.delete(sessionId)
     this.multiExec.forget(sessionId)
 
     if (isLocalConnection(session.connectionId)) {

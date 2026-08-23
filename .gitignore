@@ -20,5 +20,8 @@ release/
 *.log
 npm-debug.log*
 
+# Local working material, kept beside the repo rather than in it
+assets/
+
 # OS
 .DS_Store

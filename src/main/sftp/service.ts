@@ -1,5 +1,6 @@
 import { posix } from 'node:path'
 import type { FileEntry, SFTPWrapper, Stats } from 'ssh2'
+import { isSafeRemoteName } from '../../shared/names.js'
 import type { SftpEntry, SftpEntryKind, SftpListing } from '../../shared/types.js'
 
 /** Promisified wrappers around ssh2's callback-style SFTP API. */
@@ -47,15 +48,13 @@ function kindFromMode(mode: number | undefined): SftpEntryKind {
  * A directory entry name is chosen by the remote server, so it is untrusted
  * input. A name carrying a path separator or `..` would escape the directory it
  * was listed from — and, on download, escape the local folder the user picked.
- * Real servers never send these, so drop them rather than trying to repair them.
+ *
+ * The rule itself lives in `shared/names.ts`, because the renderer has to apply
+ * exactly the same one before it prints such a name in a menu or a confirmation
+ * panel. Re-exported here so this module stays the one place the SFTP layer
+ * asks the question.
  */
-export function isSafeRemoteName(name: string): boolean {
-  if (name === '' || name === '.' || name === '..') return false
-  if (name.includes('/') || name.includes('\\')) return false
-  // Guards against NUL smuggling and stray control characters in a filename.
-  if (/[\u0000-\u001f\u007f]/.test(name)) return false
-  return true
-}
+export { isSafeRemoteName } from '../../shared/names.js'
 
 /**
  * `longname` is the server's `ls -l` line. Owner and group are only available

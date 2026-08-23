@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { displayName } from '../../../shared/names.js'
 import { isLocalConnection, type SftpEntry, type TransferState } from '../../../shared/types.js'
 import { copyText } from '../lib/edit-actions.js'
 import { armDragOut, consumedByDrag, type DragOutGhost } from '../lib/drag-out.js'
 import { carriesFiles, endRemoteDrag, isOwnDropFrom, localPathsFrom } from '../lib/file-drop.js'
+import { resolveTypedPath } from '../lib/path-edit.js'
 import { cdCommandFor, normalizeRemotePath, splitRemotePath } from '../lib/remote-path.js'
-import { entryTooltip, formatSize } from '../lib/sftp-entry.js'
+import { entryTooltip, formatRate, formatSize } from '../lib/sftp-entry.js'
 import { sortEntries, sortIndicator, sortTooltip, type SftpSortKey } from '../lib/sftp-sort.js'
 import { stringToBase64 } from '../lib/terminal-bus.js'
 import { useSessions } from '../state/sessions.js'
 import { useSftp } from '../state/sftp.js'
+import { CopyQueue } from './CopyQueue.js'
 
 function formatDate(ms: number): string {
   if (!ms) return ''
@@ -62,6 +65,9 @@ export function SftpPanel(): React.JSX.Element | null {
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   /** What is drawn under the pointer while files are being dragged out. */
   const [ghost, setGhost] = useState<DragOutGhost | null>(null)
+  /** The path being typed, or null when the bar is just showing where you are. */
+  const [typedPath, setTypedPath] = useState<string | null>(null)
+  const pathInputRef = useRef<HTMLInputElement | null>(null)
   const sessions = useSessions((state) => state.sessions)
   const activeId = useSessions((state) => state.activeId)
 
@@ -95,7 +101,15 @@ export function SftpPanel(): React.JSX.Element | null {
     )
   }
 
-  const activeTransfers = transfers.filter((t) => t.status === 'active' || t.status === 'queued')
+  /*
+   * The files of a copy to a terminal are shown by the queue below, as one row
+   * for the whole copy. Listing them here as well would report the same bytes
+   * twice, under two different names for the same thing.
+   */
+  const ownTransfers = transfers.filter((t) => t.jobId === undefined)
+  const activeTransfers = ownTransfers.filter(
+    (t) => t.status === 'active' || t.status === 'queued'
+  )
   const working = busy.length > 0
   /** Browsing this Mac rather than a server: copying, not transferring. */
   const local = isLocalConnection(connectionId)
@@ -262,23 +276,62 @@ export function SftpPanel(): React.JSX.Element | null {
       </div>
 
       {/* The path is split so only the middle is ever truncated: the leading
-          "/" and the folder you are in both stay readable however deep it is. */}
+          "/" and the folder you are in both stay readable however deep it is.
+          Click it and it becomes somewhere to type instead. */}
       <div className="sftp-pathbar">
-        <div
-          className="sftp-path"
-          title={cwd ? `${local ? 'This Mac' : 'Current folder'}\n${cwd}` : undefined}
-          data-copy-text={cwd}
-          data-copy-label="Copy Folder Path"
-        >
-          {cwd ? (
-            <>
-              <span className="sftp-path-head">{splitRemotePath(cwd).head}</span>
-              <span className="sftp-path-tail">{splitRemotePath(cwd).tail}</span>
-            </>
-          ) : (
-            <span className="sftp-path-head">…</span>
-          )}
-        </div>
+        {typedPath === null ? (
+          <button
+            className="sftp-path"
+            title={
+              cwd
+                ? `${local ? 'This Mac' : 'Current folder'}\n${cwd}\n\nClick to type a path to go to`
+                : 'Click to type a path to go to'
+            }
+            data-copy-text={cwd}
+            data-copy-label="Copy Folder Path"
+            onClick={() => setTypedPath(cwd)}
+          >
+            {cwd ? (
+              <>
+                <span className="sftp-path-head">{splitRemotePath(cwd).head}</span>
+                <span className="sftp-path-tail">{splitRemotePath(cwd).tail}</span>
+              </>
+            ) : (
+              <span className="sftp-path-head">…</span>
+            )}
+          </button>
+        ) : (
+          <input
+            ref={pathInputRef}
+            className="sftp-path sftp-path-input"
+            value={typedPath}
+            autoFocus
+            spellCheck={false}
+            aria-label="Go to folder"
+            title={`Type a path and press Return to go there.\n~ and .. mean what they mean on ${
+              local ? 'this Mac' : 'the server'
+            } — it resolves them, not MOTERM.`}
+            onChange={(e) => setTypedPath(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                setTypedPath(null)
+                return
+              }
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              const edit = resolveTypedPath(typedPath, cwd)
+              setTypedPath(null)
+              // Whatever was typed goes to the machine as typed: it is the one
+              // that knows what `~` and `..` mean, and it answers with the
+              // absolute form this bar then shows.
+              if (edit.commit) void navigate(edit.path)
+            }}
+            /* Clicking away is a change of mind, not a destination: Return is
+               the only thing that moves the panel. */
+            onBlur={() => setTypedPath(null)}
+          />
+        )}
         <button
           className="sftp-cd"
           onClick={cdTerminalHere}
@@ -334,9 +387,15 @@ export function SftpPanel(): React.JSX.Element | null {
             data-copy-label="Copy Full Path"
             data-copy-alt-text={entry.name}
             data-copy-alt-label="Copy Name"
+            /* What marks this row as a real file: the right-click menu reads
+               these and offers to send it to any terminal. Nothing else about
+               the panel is involved, so any other surface that comes to know
+               it is showing a file gets the same menu by saying so here. */
+            data-file-path={entry.path}
+            data-file-connection={connectionId}
           >
             <span className="sftp-icon">{iconFor(entry)}</span>
-            <span className="sftp-name">{entry.name}</span>
+            <span className="sftp-name">{displayName(entry.name)}</span>
             <span className="sftp-size">{isFolder(entry) ? '—' : formatSize(entry.size)}</span>
             <span className="sftp-date">{formatDate(entry.modifiedAt)}</span>
           </div>
@@ -387,7 +446,7 @@ export function SftpPanel(): React.JSX.Element | null {
         </span>
       </div>
 
-      {transfers.length > 0 && (
+      {ownTransfers.length > 0 && (
         <div className="sftp-transfers">
           <div className="sftp-transfers-head">
             <strong>
@@ -401,7 +460,7 @@ export function SftpPanel(): React.JSX.Element | null {
               Clear finished
             </button>
           </div>
-          {transfers.slice(-6).map((transfer) => (
+          {ownTransfers.slice(-6).map((transfer) => (
             <TransferRow key={transfer.id} transfer={transfer} />
           ))}
         </div>
@@ -410,6 +469,10 @@ export function SftpPanel(): React.JSX.Element | null {
       {dropTarget !== null && (
         <div className="sftp-drop-hint">Drop to upload to {dropTarget || cwd}</div>
       )}
+
+      {/* Copies handed over from a drop or the Send to… menu, running in the
+          background where they can be watched or stopped. */}
+      <CopyQueue />
 
       <SftpPromptSheet />
 
@@ -553,7 +616,9 @@ function TransferRow({ transfer }: { transfer: TransferState }): React.JSX.Eleme
             ? (transfer.message ?? 'failed')
             : transfer.status === 'done'
               ? formatSize(transfer.totalBytes)
-              : `${percent}%`}
+              : transfer.status === 'active'
+                ? `${percent}% · ${formatRate(transfer.bytesPerSecond)}`
+                : `${percent}%`}
         </span>
         {transfer.status === 'queued' && (
           <button

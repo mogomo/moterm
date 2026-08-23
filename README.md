@@ -25,6 +25,11 @@ Homebrew, no separate runtime.
 - [License](#license)
 
 ---
+<img width="924" height="520" alt="image" src="https://github.com/user-attachments/assets/1d192f96-9a90-4cbf-8ada-820bb0afd2b3" />
+
+<img width="963" height="542" alt="image" src="https://github.com/user-attachments/assets/8f4e37e3-8bb0-436d-b3a9-d269c0b8853c" />
+
+---
 
 ## What it does
 
@@ -57,6 +62,12 @@ sort, create folders, rename, delete, upload and download with progress. Click a
 heading to sort on it, click again to reverse. **cd to…** types a real `cd` into that
 server's terminal, so the shell follows the browser.
 
+The path at the top is also where you type one. Click it, type, press Return and the panel
+goes there. What you type is handed to the machine untouched — `~`, `..` and a relative
+path all mean something precise there, and the machine resolves them and answers with the
+absolute form, which is what the bar then shows. Escape, or clicking away, leaves the
+panel where it was: Return is the only thing that moves it.
+
 ### This Mac
 
 The first entry in the sidebar is the machine MOTERM is already running on. No session to
@@ -75,12 +86,92 @@ browsing *your Mac*.
 | the file panel | Finder | downloaded to a temporary folder, then handed over as a real drag |
 | Finder | the file panel | uploaded into the folder on screen |
 | the file panel | a terminal on the same machine | copied **there** — nothing crosses the network at all |
-| the file panel | a terminal on another machine | downloaded once, then put into that terminal's folder |
+| the file panel | a terminal on another machine | downloaded once, uploaded once — never twice |
 | Finder | any terminal | copied straight in locally; uploaded and moved into place on a server |
 
 A drop on a terminal finishes as a real `cp` or `mv` typed into that shell, because the
 shell is the only thing that knows which folder it is in. The command stays in the
 scrollback, so nothing moves without a line saying so.
+
+**Every pane is a target, and says which one it is.** While a drag is in flight each
+terminal on screen puts up an overlay naming the session, the machine it is on and the
+folder that shell is in. The pane under the pointer is lit; the others are dimmed but
+still readable, so you are choosing between named places rather than between rectangles.
+A pane that cannot take the drop — a connection that has dropped, a shell that has exited
+— says so instead of going quiet. The overlays go the moment the drag ends, is dropped,
+or is cancelled with Escape.
+
+Where a shell is, MOTERM only ever *reports*; it never guesses. A terminal on this Mac is
+a process macOS will answer questions about, so its folder is named exactly. A terminal on
+a server can only be taken at its word — through the `OSC 7` / `OSC 133` sequences shells
+send when they are set up for it — and where nothing has been said, the overlay says
+**folder not reported** rather than borrowing the file panel's folder, which is a
+different thing entirely.
+
+It costs nothing. "That terminal's folder" is written as `.` and resolved by the shell, so
+it needs nothing to be known and stays right even if the shell moves between the drop and
+the command landing; the folder it names is extra detail, not a precondition. And a
+destination that has to be exact can always be typed or browsed to instead.
+
+**Nothing runs until you agree.** A drop opens a panel that says four things and stops:
+what is being sent, where from, which terminal it is going to, and which folder it lands
+in. **Cancel** leaves the world exactly as it was: nothing has been staged, uploaded or
+typed by the time the panel is up. Several files dropped together are one panel and one
+action.
+
+The folder is a choice of three:
+
+| | |
+|---|---|
+| **Same path as the source** | the folder the files are in now, on the far machine — what a copy between two servers at the same path means. Greyed, with the reason, when that is the folder they are already in |
+| **That terminal's folder** | wherever that shell is working. This is the one selected to begin with, and it is what a drop on a terminal has always meant, so choosing nothing changes nothing |
+| **Choose a folder…** | browses the target machine over the same connection — folders only, with an Up button and a path you can type |
+
+**Change target…** aims the same files at a different terminal without starting the drag
+again, and **Move** is offered when both ends are on one machine.
+
+### Copies run in the background
+
+Agreeing to a copy hands it over; it is not something to sit and watch. The panel closes
+at once and the copy joins a queue at the foot of the file panel, so the window is yours
+again immediately — including for the next drop, which opens the panel again while the
+first copy is still running.
+
+Copies run **one at a time and in order**. A link is one link: two copies sharing it
+finish no sooner together than one after another, and each halves the speed the other
+reports. A running copy shows how far it has got and **how fast it is going right now** —
+measured over the last few seconds, not averaged since it started, so a link that has
+slowed says so.
+
+Anything in the queue can be stopped. One that has not started never does. One that is
+running stops at the next point where stopping is clean, **and takes back what it had
+already sent**: files on their way to a server land in a staging folder and only move into
+place at the very last moment, so cancelling removes that folder and the copy leaves
+nothing behind on either machine. The one file actually on the wire finishes its bytes —
+ssh2's fast transfer paths cannot be interrupted part-way, and the alternative is an order
+of magnitude slower — and then goes with the rest.
+
+If the target shell is busy running something, the panel says so and waits for it to come
+back to a prompt rather than typing into whatever is reading input. Turn the panel off
+with **Don't ask again**, or in Preferences → *Confirm file drops on terminals*; it is on
+by default and the choice survives a restart.
+
+### Send to…
+
+Right-click a file in the panel and there is **Send "name" to ▸** — a submenu built fresh
+every time it opens, listing every terminal grouped by the machine it is on (with the
+folder it is sitting in, where the shell has said), then **This Mac**, then the saved
+sessions that are not connected.
+Choosing one of those connects first and sends nothing at all if the connection fails or
+the password prompt is cancelled. Terminals that cannot take the files are listed greyed
+with the reason rather than hidden; terminals that no longer exist are not listed at all.
+Select several files and it becomes **Send 3 files to ▸** — still one action, and still
+through the same confirmation.
+
+Names and paths that came from a server are treated as untrusted wherever they are shown:
+one that carries a path separator, a `..`, or an escape sequence is refused rather than
+tidied up, so nothing a hostile server sends can rewrite the line that says where your
+file is about to go.
 
 ### Comfortable to live in
 
@@ -114,13 +205,13 @@ Because the app is unsigned, macOS can't confirm the file is the one that was bu
 here — but you can:
 
 ```sh
-shasum -a 256 ~/Downloads/MOTERM-0.3.0-universal.dmg
+shasum -a 256 ~/Downloads/MOTERM-0.5.0-universal.dmg
 ```
 
 | File | SHA-256 |
 |---|---|
-| `MOTERM-0.3.0-universal.dmg` | `dcb5ac4ab21358e737e68f31a2b5033ae1224b48aea90c9e35ada871798f425e` |
-| `MOTERM-0.3.0-universal-mac.zip` | `8022b5a5c159b4bff058a08e367cd1f82b0ea2ad429a8f2f20d3748e71465469` |
+| `MOTERM-0.5.0-universal.dmg` | `c9c8b3a32d4ad0609531a0c94714b94d96271bde472c023157d160f605771a4c` |
+| `MOTERM-0.5.0-universal-mac.zip` | `17a9b1e3c1757b3ce544bff28514bcc45d381ada4f31a253ae80a50e590d95fe` |
 
 If it doesn't match character for character, don't open it — download it again. Every
 release publishes its own checksums.
@@ -249,7 +340,10 @@ change rather than a rewrite.
   Keychain via Electron's `safeStorage`; the UI refers to profiles by id only.
 - **Remote filenames are treated as untrusted input** — a name carrying a path separator
   or `..` is dropped rather than repaired, so a hostile server can't write outside the
-  folder you picked when downloading.
+  folder you picked when downloading. The same rule now covers everything a server's
+  strings are *shown* in: the drop overlay, the confirmation panel and the Send to… menu
+  all refuse a name or a reported directory that carries a separator, a `..` or an escape
+  sequence, so nothing a server sends can rewrite the line saying where a file is going.
 - **The renderer can't navigate away.** External links open in your browser, never
   in-window.
 
@@ -261,7 +355,7 @@ change rather than a rewrite.
 npm test
 ```
 
-131 tests. 115 run anywhere; 16 are live integration tests that need a real SSH host and
+244 tests. 222 run anywhere; 22 are live integration tests that need a real SSH host and
 **skip automatically** when none is configured.
 
 To run those as well, create `test-host.env` in the repo root — it is git-ignored, and
@@ -284,12 +378,26 @@ byte-for-byte.
 
 - Not signed or notarized yet, so first launch needs the steps above. A Developer ID is
   planned; once it exists, MOTERM opens with an ordinary double-click.
-- A transfer already in flight runs to completion — only queued transfers can be
-  cancelled, and the UI offers Cancel accordingly.
+- A single file already on the wire runs to completion: ssh2's fast transfer paths have no
+  way to be stopped part-way, and the slow path that could is an order of magnitude worse.
+  Cancelling a **copy** is still clean — everything not yet started is dropped, and what
+  had already arrived goes with the staging folder — but the bytes of that one file are
+  spent.
 - Dragging a remote file out to Finder downloads it first, so a large file takes a moment
   before Finder will accept it. A drop on a terminal never waits for that.
 - A file dropped on a terminal is placed by a command typed into that shell, so the shell
-  needs to be at a prompt to receive it.
+  needs to be at a prompt to receive it. Shells that report their state (`OSC 133`) are
+  waited for; shells that report nothing are taken as ready, because there is nothing to
+  read otherwise.
+- **Move** across machines is deliberately not offered. It would mean deleting the
+  originals on the far side once the copy landed, and a drag is not how anyone should be
+  asked to agree to that — the panel says so and offers Copy instead.
+- The command a delivery ends as assumes a **POSIX shell** on the receiving side, which
+  covers macOS and every Linux and BSD MOTERM connects to today. A Windows target would
+  need a spelling of its own; the destination and the transfer are already separate from
+  the command, so that is one function rather than a redesign.
+- A terminal on a server names its folder only if its shell sends `OSC 7` or iTerm's
+  `OSC 1337`; otherwise it is shown as not reported. Nothing depends on knowing it.
 - A split runs a second shell beside the first; it is not two views of one shell, which a
   single remote PTY cannot serve at two sizes.
 - macOS only for now.

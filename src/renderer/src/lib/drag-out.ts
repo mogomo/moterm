@@ -20,16 +20,11 @@
  */
 
 import type { DragStaging } from '../../../shared/ipc.js'
-import { isLocalConnection } from '../../../shared/types.js'
+import { useFileDrag } from '../state/file-drag.js'
 import { useSessions } from '../state/sessions.js'
-import {
-  beginRemoteDrag,
-  copyRemoteIntoTerminal,
-  dropOntoTerminal,
-  endRemoteDrag,
-  moveIntoTerminal,
-  noteStagedFiles
-} from './file-drop.js'
+import { beginRemoteDrag, endRemoteDrag, noteStagedFiles } from './file-drop.js'
+import { sendToSession, sourceFromPaths } from './send-files.js'
+import { sessionIdAtPoint } from './terminal-registry.js'
 
 /** How far the pointer travels before a press becomes a drag rather than a click. */
 export const DRAG_THRESHOLD = 5
@@ -62,19 +57,18 @@ export function consumedByDrag(): boolean {
   return draggedJustNow
 }
 
-/** The terminal under this point, if there is one that will take a drop. */
-function terminalAt(x: number, y: number): { id: string; node: HTMLElement } | null {
+/**
+ * The tab under this point, if the pointer is over one.
+ *
+ * Only tabs are marked from here. A pane paints its own overlay from the drag
+ * state, which is what keeps every pane's highlight in step with every other's
+ * — see state/file-drag.ts.
+ */
+function tabAt(x: number, y: number): HTMLElement | null {
   const under = document.elementFromPoint(x, y)
   if (!(under instanceof Element)) return null
-
-  // A tab takes a drop on behalf of the terminal behind it; a pane takes its own.
   const tab = under.closest<HTMLElement>('[data-drop-session]')
-  if (tab?.dataset['dropSession']) return { id: tab.dataset['dropSession'], node: tab }
-
-  const pane = under.closest<HTMLElement>('[data-session-id]')
-  if (pane?.dataset['sessionId']) return { id: pane.dataset['sessionId'], node: pane }
-
-  return null
+  return tab?.dataset['dropSession'] ? tab : null
 }
 
 function titleOf(sessionId: string): string {
@@ -120,6 +114,8 @@ export function armDragOut(
     window.removeEventListener('pointerup', onUp)
     window.removeEventListener('keydown', onKey, true)
     mark(null)
+    // Whatever ended the gesture, the overlays on the panes end with it.
+    useFileDrag.getState().end()
     document.documentElement.classList.remove('dragging-out')
     try {
       node.releasePointerCapture(pointerId)
@@ -143,13 +139,17 @@ export function armDragOut(
     // Recorded for the HTML5 drop handlers as well, so a drop that arrives as
     // a native file drag is still recognised as this panel's own.
     beginRemoteDrag(drag.connectionId, drag.paths)
+    // Every pane turns into a drop target for as long as this lasts.
+    useFileDrag
+      .getState()
+      .begin({ connectionId: drag.connectionId, paths: drag.paths, label: drag.label }, 'pointer')
     handlers.onGhost({ ...ghost })
 
     staging = window.moterm.shell.stageForDrag(drag.connectionId, drag.paths)
     void staging
       .then((result) => {
         staged = result
-        noteStagedFiles(result.localPaths)
+        noteStagedFiles(result)
         ghost.ready = true
         // Staging outlives the gesture: a drop on a terminal needs none of it
         // and happens first, so this must never redraw a ghost that is gone.
@@ -192,13 +192,15 @@ export function armDragOut(
 
     if (outside) {
       mark(null)
+      useFileDrag.getState().hover(null)
       ghost.over = null
       // Nothing to hand over yet: the ghost stays, still saying "preparing".
       if (staged) return handOff()
     } else {
-      const target = terminalAt(event.clientX, event.clientY)
-      mark(target?.node ?? null)
-      ghost.over = target ? titleOf(target.id) : null
+      const sessionId = sessionIdAtPoint(event.clientX, event.clientY)
+      mark(tabAt(event.clientX, event.clientY))
+      useFileDrag.getState().hover(sessionId)
+      ghost.over = sessionId ? titleOf(sessionId) : null
     }
 
     handlers.onGhost({ ...ghost })
@@ -208,7 +210,7 @@ export function armDragOut(
     if (event.pointerId !== pointerId) return
     if (!dragging) return finish()
 
-    const target = terminalAt(event.clientX, event.clientY)
+    const sessionId = sessionIdAtPoint(event.clientX, event.clientY)
     finish()
 
     // The click that ends this gesture is part of the drag, not a selection.
@@ -217,13 +219,13 @@ export function armDragOut(
       draggedJustNow = false
     }, 0)
 
-    if (!target) {
+    if (!sessionId) {
       endRemoteDrag()
       handlers.onStatus('Dropped nowhere — the file was left where it is.')
       return
     }
 
-    void deliver(target.id)
+    void deliver(sessionId)
   }
 
   const onKey = (event: KeyboardEvent): void => {
@@ -235,38 +237,20 @@ export function armDragOut(
   }
 
   /**
-   * Put the files in the terminal that was dropped on.
+   * Offer the files to the terminal that was dropped on.
    *
-   * On the server being browsed there is nothing to send: the originals are
-   * already there and the shell copies them to itself. Any other server needs
-   * the local copies, so that drop waits for the staging that has been running
-   * since the drag began.
+   * Nothing is sent yet: this hands over a plan, and the confirmation panel is
+   * what turns it into a transfer. The download that has been running since the
+   * drag began goes with it, so a drop on another machine uses the copies
+   * already on their way rather than fetching them a second time.
    */
   const deliver = async (sessionId: string): Promise<void> => {
-    const session = useSessions.getState().sessions.find((s) => s.id === sessionId)
-    if (!session) return
-
+    endRemoteDrag()
     try {
-      if (session.connectionId === drag.connectionId) {
-        endRemoteDrag()
-        await copyRemoteIntoTerminal(sessionId, drag.paths)
-        handlers.onStatus(`Copied ${drag.label} into ${titleOf(sessionId)}'s folder.`)
-        return
-      }
-
-      handlers.onStatus(`Sending ${drag.label} to ${titleOf(sessionId)}…`)
-      const ready = staged ?? (staging ? await staging : null)
-      if (!ready) return
-
-      // Landing on this Mac: the staged copies are already local, so they are
-      // moved into place rather than sent anywhere, and the staging folder goes
-      // with them.
-      if (isLocalConnection(session.connectionId) && ready.stagingDir) {
-        await moveIntoTerminal(sessionId, ready.localPaths, ready.stagingDir)
-        return
-      }
-
-      await dropOntoTerminal(sessionId, ready.localPaths)
+      await sendToSession(
+        sourceFromPaths(drag.connectionId, drag.paths, { staging: staging ?? null }),
+        sessionId
+      )
     } catch (err) {
       handlers.onError(err instanceof Error ? err.message : String(err))
     }

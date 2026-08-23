@@ -18,6 +18,7 @@ import { GroupDialog } from './components/GroupDialog.js'
 import { SftpPanel } from './components/SftpPanel.js'
 import { Preferences } from './components/Preferences.js'
 import { ContextMenu } from './components/ContextMenu.js'
+import { DropConfirm } from './components/DropConfirm.js'
 import { Tooltip } from './components/Tooltip.js'
 import { PaneResizer } from './components/PaneResizer.js'
 import { useProfiles } from './state/profiles.js'
@@ -35,6 +36,9 @@ import {
   type SplitDirection
 } from './state/layout.js'
 import { useContextMenu } from './state/context-menu.js'
+import { useCopyQueue } from './state/copy-queue.js'
+import { useDropConfirm } from './state/drop-confirm.js'
+import { installFileDragWatch } from './state/file-drag.js'
 import { useTerminalZoom } from './state/terminal-zoom.js'
 import { buildContextEntries } from './lib/context-entries.js'
 import { copySelection, cutSelection, pasteAtCursor, selectAll } from './lib/edit-actions.js'
@@ -75,6 +79,22 @@ export function App(): React.JSX.Element {
   const savePrefs = useCallback((next: AppPrefs) => {
     setPrefs(next)
     void window.moterm.prefs.set(next).then(setPrefs)
+  }, [])
+
+  /**
+   * Change one setting and keep it, without disturbing the rest.
+   *
+   * Used by anything outside this component that owns a preference of its own —
+   * the "Don't ask again" tick on the drop confirmation is the one that matters
+   * — so the choice made in a panel is the same choice that comes back after a
+   * restart, and is the same one the Preferences sheet shows.
+   */
+  const patchPrefs = useCallback((patch: Partial<AppPrefs>) => {
+    setPrefs((current) => {
+      const next = { ...current, ...patch }
+      void window.moterm.prefs.set(next)
+      return next
+    })
   }, [])
 
   const nudgeFontSize = useCallback(
@@ -168,6 +188,8 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     initSessions()
     sftp.init()
+    // Copies run in the background and report through the same transfer events.
+    useCopyQueue.getState().init()
     void initProfiles()
     void window.moterm.prefs.get().then((loaded) => {
       setPrefs(loaded)
@@ -200,6 +222,22 @@ export function App(): React.JSX.Element {
   // Every button in the window pushes in when it is clicked, whether the work
   // behind it finishes in a millisecond or goes off to talk to a server.
   useEffect(() => installButtonPress(), [])
+
+  /*
+   * While files are being dragged, every terminal pane is a drop target and
+   * says what it is. One watcher decides which pane the pointer is over, for
+   * the whole window — see state/file-drag.ts for why that is not left to the
+   * panes themselves.
+   */
+  useEffect(() => installFileDragWatch(), [])
+
+  // The confirmation panel needs to know whether it is wanted, and how to
+  // remember being told it is not.
+  useEffect(() => useDropConfirm.getState().adoptPrefs(prefs), [prefs])
+  useEffect(() => {
+    useDropConfirm.getState().setPersist(patchPrefs)
+    return () => useDropConfirm.getState().setPersist(null)
+  }, [patchPrefs])
 
   /*
    * The right-click menu, and middle-click paste.
@@ -584,6 +622,9 @@ export function App(): React.JSX.Element {
       <SftpPanel />
 
       <ContextMenu />
+
+      {/* Nothing dropped on a terminal happens until this has been answered. */}
+      <DropConfirm />
 
       {/* One tooltip for the whole window: same pause, same box, everywhere —
           including over the buttons that are disabled and need it most. */}

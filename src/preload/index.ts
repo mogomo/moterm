@@ -80,28 +80,42 @@ const api: MotermApi = {
       ipcRenderer.invoke(IpcChannel.SftpRename, connectionId, from, to) as Promise<void>,
     remove: (connectionId, path, recursive) =>
       ipcRenderer.invoke(IpcChannel.SftpDelete, connectionId, path, recursive) as Promise<void>,
-    upload: (connectionId, localPaths, remoteDir) =>
-      ipcRenderer.invoke(IpcChannel.SftpUpload, connectionId, localPaths, remoteDir) as Promise<string[]>,
-    download: (connectionId, remotePaths, localDir) =>
-      ipcRenderer.invoke(IpcChannel.SftpDownload, connectionId, remotePaths, localDir) as Promise<
-        string[]
-      >,
+    upload: (connectionId, localPaths, remoteDir, jobId) =>
+      ipcRenderer.invoke(
+        IpcChannel.SftpUpload,
+        connectionId,
+        localPaths,
+        remoteDir,
+        jobId
+      ) as Promise<string[]>,
+    download: (connectionId, remotePaths, localDir, jobId) =>
+      ipcRenderer.invoke(
+        IpcChannel.SftpDownload,
+        connectionId,
+        remotePaths,
+        localDir,
+        jobId
+      ) as Promise<string[]>,
     cancelTransfer: (transferId) =>
-      ipcRenderer.invoke(IpcChannel.SftpCancelTransfer, transferId) as Promise<void>
+      ipcRenderer.invoke(IpcChannel.SftpCancelTransfer, transferId) as Promise<void>,
+    cancelJob: (jobId) => ipcRenderer.invoke(IpcChannel.SftpCancelJob, jobId) as Promise<number>
   },
   shell: {
     pickFiles: () => ipcRenderer.invoke(IpcChannel.DialogPickFiles) as Promise<string[]>,
     pickDirectory: () => ipcRenderer.invoke(IpcChannel.DialogPickDirectory) as Promise<string | null>,
-    stageForDrag: (connectionId, remotePaths) =>
+    stageForDrag: (connectionId, remotePaths, jobId) =>
       ipcRenderer.invoke(
         IpcChannel.ShellStageForDrag,
         connectionId,
-        remotePaths
+        remotePaths,
+        jobId
       ) as Promise<DragStaging>,
     startDrag: (localPaths) =>
       ipcRenderer.invoke(IpcChannel.ShellStartDrag, localPaths) as Promise<void>,
     revealFile: (path) => ipcRenderer.invoke(IpcChannel.ShellRevealFile, path) as Promise<void>,
-    homeDir: () => ipcRenderer.invoke(IpcChannel.ShellHomeDir) as Promise<string>
+    homeDir: () => ipcRenderer.invoke(IpcChannel.ShellHomeDir) as Promise<string>,
+    sessionCwd: (sessionId) =>
+      ipcRenderer.invoke(IpcChannel.ShellSessionCwd, sessionId) as Promise<string | null>
   },
   clipboard: {
     read: () => ipcRenderer.invoke(IpcChannel.ClipboardRead) as Promise<string>,

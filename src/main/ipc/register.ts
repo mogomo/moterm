@@ -108,33 +108,36 @@ export function registerSshHandlers(ctx: AppContext): void {
   )
   handle(
     IpcChannel.SftpUpload,
-    async (connectionId: string, localPaths: string[], remoteDir: string) =>
+    async (connectionId: string, localPaths: string[], remoteDir: string, jobId?: string) =>
       // On this Mac there is nothing to upload: it is a copy from one folder to
       // another, shown in the same list so it is still accounted for.
       isLocalConnection(connectionId)
-        ? manager.transfers.copyLocal(connectionId, localPaths, remoteDir)
+        ? manager.transfers.copyLocal(connectionId, localPaths, remoteDir, jobId)
         : manager.transfers.upload(
             connectionId,
             await manager.sftp(connectionId),
             localPaths,
-            remoteDir
+            remoteDir,
+            jobId
           )
   )
   handle(
     IpcChannel.SftpDownload,
-    async (connectionId: string, remotePaths: string[], localDir: string) =>
+    async (connectionId: string, remotePaths: string[], localDir: string, jobId?: string) =>
       isLocalConnection(connectionId)
-        ? manager.transfers.copyLocal(connectionId, remotePaths, localDir)
+        ? manager.transfers.copyLocal(connectionId, remotePaths, localDir, jobId)
         : manager.transfers.download(
             connectionId,
             await manager.sftp(connectionId),
             remotePaths,
-            localDir
+            localDir,
+            jobId
           )
   )
   handle(IpcChannel.SftpCancelTransfer, (transferId: string) =>
     manager.transfers.cancel(transferId)
   )
+  handle(IpcChannel.SftpCancelJob, (jobId: string) => manager.transfers.cancelJob(jobId))
 
   handle(IpcChannel.MultiExecSet, (state: MultiExecState) => manager.multiExec.set(state))
   handle(IpcChannel.MultiExecBroadcast, (data: string) => {

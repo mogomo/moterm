@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { cp, mkdir, readdir, stat } from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
 import type { TransferDirection, TransferState } from '../../shared/types.js'
+import { RateMeter } from './rate.js'
 import { isSafeRemoteName, type SftpService } from './service.js'
 
 /**
@@ -40,6 +41,25 @@ export class TransferQueue {
     return [...this.jobs.values()].map((state) => ({ ...state }))
   }
 
+  /**
+   * Drop every file of one copy that has not started yet.
+   *
+   * The file being sent at this moment runs to completion — ssh2's fast paths
+   * have no way to be stopped part-way and the alternative is an order of
+   * magnitude slower — but nothing after it is sent. What the renderer does
+   * about the bytes that did land is its own business: a copy to a terminal
+   * puts them in a staging folder and takes that folder away.
+   */
+  cancelJob(jobId: string): number {
+    let stopped = 0
+    for (const state of this.jobs.values()) {
+      if (state.jobId !== jobId || state.status !== 'queued') continue
+      this.cancel(state.id)
+      stopped += 1
+    }
+    return stopped
+  }
+
   /** Cancels a transfer that has not started yet. Active transfers finish. */
   cancel(transferId: string): void {
     const state = this.jobs.get(transferId)
@@ -54,18 +74,27 @@ export class TransferQueue {
     connectionId: string,
     sftp: SftpService,
     localPaths: string[],
-    remoteDir: string
+    remoteDir: string,
+    jobId?: string
   ): Promise<string[]> {
     const created: string[] = []
     for (const localPath of localPaths) {
       const stats = await stat(localPath)
       if (stats.isDirectory()) {
-        created.push(...(await this.uploadDirectory(connectionId, sftp, localPath, remoteDir)))
+        created.push(
+          ...(await this.uploadDirectory(connectionId, sftp, localPath, remoteDir, jobId))
+        )
       } else {
         const remotePath = posix.join(remoteDir, basename(localPath))
         created.push(remotePath)
-        this.enqueue(connectionId, 'upload', localPath, remotePath, stats.size, (onProgress) =>
-          this.fastPut(sftp, localPath, remotePath, onProgress)
+        this.enqueue(
+          connectionId,
+          'upload',
+          localPath,
+          remotePath,
+          stats.size,
+          (onProgress) => this.fastPut(sftp, localPath, remotePath, onProgress),
+          jobId
         )
       }
     }
@@ -77,13 +106,16 @@ export class TransferQueue {
     connectionId: string,
     sftp: SftpService,
     remotePaths: string[],
-    localDir: string
+    localDir: string,
+    jobId?: string
   ): Promise<string[]> {
     const created: string[] = []
     for (const remotePath of remotePaths) {
       const stats = await sftp.stat(remotePath)
       if (stats.isDirectory()) {
-        created.push(...(await this.downloadDirectory(connectionId, sftp, remotePath, localDir)))
+        created.push(
+          ...(await this.downloadDirectory(connectionId, sftp, remotePath, localDir, jobId))
+        )
       } else {
         const localPath = join(localDir, posix.basename(remotePath))
         created.push(localPath)
@@ -93,7 +125,8 @@ export class TransferQueue {
           localPath,
           remotePath,
           stats.size ?? 0,
-          (onProgress) => this.fastGet(sftp, remotePath, localPath, onProgress)
+          (onProgress) => this.fastGet(sftp, remotePath, localPath, onProgress),
+          jobId
         )
       }
     }
@@ -106,7 +139,12 @@ export class TransferQueue {
    * machine. Nothing is transferred anywhere, but it is shown in the same list
    * as everything else so "where did my file go" has one answer.
    */
-  async copyLocal(connectionId: string, sources: string[], targetDir: string): Promise<string[]> {
+  async copyLocal(
+    connectionId: string,
+    sources: string[],
+    targetDir: string,
+    jobId?: string
+  ): Promise<string[]> {
     const created: string[] = []
 
     for (const source of sources) {
@@ -116,10 +154,18 @@ export class TransferQueue {
 
       created.push(target)
       const { size } = await stat(source)
-      this.enqueue(connectionId, 'download', target, source, size, async (onProgress) => {
-        await cp(source, target, { recursive: true, errorOnExist: false, force: true })
-        onProgress(size)
-      })
+      this.enqueue(
+        connectionId,
+        'download',
+        target,
+        source,
+        size,
+        async (onProgress) => {
+          await cp(source, target, { recursive: true, errorOnExist: false, force: true })
+          onProgress(size)
+        },
+        jobId
+      )
     }
 
     await this.drain()
@@ -130,7 +176,8 @@ export class TransferQueue {
     connectionId: string,
     sftp: SftpService,
     localDir: string,
-    remoteParent: string
+    remoteParent: string,
+    jobId?: string
   ): Promise<string[]> {
     const remoteDir = posix.join(remoteParent, basename(localDir))
     await sftp.mkdir(remoteDir).catch(() => {
@@ -141,12 +188,18 @@ export class TransferQueue {
     for (const entry of await readdir(localDir, { withFileTypes: true })) {
       const child = join(localDir, entry.name)
       if (entry.isDirectory()) {
-        created.push(...(await this.uploadDirectory(connectionId, sftp, child, remoteDir)))
+        created.push(...(await this.uploadDirectory(connectionId, sftp, child, remoteDir, jobId)))
       } else if (entry.isFile()) {
         const remotePath = posix.join(remoteDir, entry.name)
         const { size } = await stat(child)
-        this.enqueue(connectionId, 'upload', child, remotePath, size, (onProgress) =>
-          this.fastPut(sftp, child, remotePath, onProgress)
+        this.enqueue(
+          connectionId,
+          'upload',
+          child,
+          remotePath,
+          size,
+          (onProgress) => this.fastPut(sftp, child, remotePath, onProgress),
+          jobId
         )
       }
     }
@@ -157,7 +210,8 @@ export class TransferQueue {
     connectionId: string,
     sftp: SftpService,
     remoteDir: string,
-    localParent: string
+    localParent: string,
+    jobId?: string
   ): Promise<string[]> {
     const localDir = join(localParent, posix.basename(remoteDir))
     await mkdir(localDir, { recursive: true })
@@ -166,14 +220,22 @@ export class TransferQueue {
     for (const entry of await sftp.list(remoteDir)) {
       if (entry.kind === 'directory') {
         if (!isSafeRemoteName(entry.name)) continue
-        created.push(...(await this.downloadDirectory(connectionId, sftp, entry.path, localDir)))
+        created.push(
+          ...(await this.downloadDirectory(connectionId, sftp, entry.path, localDir, jobId))
+        )
       } else if (entry.kind === 'file') {
         // list() already drops unsafe names; checked again here because this is
         // the point where a server-chosen string becomes a local write path.
         if (!isSafeRemoteName(entry.name)) continue
         const localPath = join(localDir, entry.name)
-        this.enqueue(connectionId, 'download', localPath, entry.path, entry.size, (onProgress) =>
-          this.fastGet(sftp, entry.path, localPath, onProgress)
+        this.enqueue(
+          connectionId,
+          'download',
+          localPath,
+          entry.path,
+          entry.size,
+          (onProgress) => this.fastGet(sftp, entry.path, localPath, onProgress),
+          jobId
         )
       }
     }
@@ -186,7 +248,8 @@ export class TransferQueue {
     localPath: string,
     remotePath: string,
     totalBytes: number,
-    execute: (onProgress: (bytes: number) => void) => Promise<void>
+    execute: (onProgress: (bytes: number) => void) => Promise<void>,
+    jobId?: string
   ): void {
     const state: TransferState = {
       id: randomUUID(),
@@ -199,6 +262,7 @@ export class TransferQueue {
       status: 'queued',
       startedAt: Date.now()
     }
+    if (jobId) state.jobId = jobId
     this.jobs.set(state.id, state)
     this.publish({ ...state })
 
@@ -210,24 +274,32 @@ export class TransferQueue {
         this.patch(state, { status: 'active', startedAt: Date.now() })
 
         let lastPublished = 0
+        const rate = new RateMeter()
         try {
           await execute((bytes) => {
             state.bytesTransferred = bytes
             const now = Date.now()
+            rate.note(bytes, now)
             if (now - lastPublished > PROGRESS_INTERVAL) {
               lastPublished = now
+              const perSecond = rate.perSecond()
+              if (perSecond !== null) state.bytesPerSecond = perSecond
               this.publish({ ...state })
             }
           })
           this.patch(state, {
             bytesTransferred: totalBytes || state.bytesTransferred,
             status: 'done',
+            // A finished transfer has no speed; leaving the last reading on it
+            // would leave a number that looks live sitting under a done row.
+            bytesPerSecond: undefined,
             finishedAt: Date.now()
           })
         } catch (err) {
           this.patch(state, {
             status: 'error',
             message: err instanceof Error ? err.message : String(err),
+            bytesPerSecond: undefined,
             finishedAt: Date.now()
           })
         }

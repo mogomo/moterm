@@ -14,20 +14,15 @@
  * in one step: a drop that lands back inside MOTERM can then tell its own
  * staged copies from a genuine drag out of Finder, and copy the originals that
  * are already on the server instead of sending the copies back up.
+ *
+ * What this file decides is *where the files are*. Where they are going, and
+ * whether that is agreed to, belongs to send-files.ts and the confirmation
+ * panel; what actually happens on the wire belongs to delivery.ts.
  */
 
-import { isLocalConnection } from '../../../shared/types.js'
-import { useSessions } from '../state/sessions.js'
-import {
-  basenameOf,
-  copyIntoCwdCommand,
-  moveIntoCwdCommand,
-  normalizeRemotePath
-} from './remote-path.js'
-import { stringToBase64 } from './terminal-bus.js'
-
-/** Where uploads are parked on the server on their way into a shell's folder. */
-const REMOTE_STAGING_ROOT = '/tmp'
+import type { DragStaging } from '../../../shared/ipc.js'
+import { LOCAL_CONNECTION_ID } from '../../../shared/types.js'
+import { sendToSession, sourceFromPaths } from './send-files.js'
 
 /**
  * A drag out of the file panel that has not been dropped yet.
@@ -39,7 +34,7 @@ interface RemoteDrag {
   connectionId: string
   remotePaths: string[]
   /** Local copies the drag is carrying; empty until staging finishes. */
-  staged: string[]
+  staged: DragStaging | null
   startedAt: number
 }
 
@@ -49,11 +44,18 @@ const DRAG_MEMORY = 120_000
 let inFlight: RemoteDrag | null = null
 
 export function beginRemoteDrag(connectionId: string, remotePaths: string[]): void {
-  inFlight = { connectionId, remotePaths, staged: [], startedAt: Date.now() }
+  inFlight = { connectionId, remotePaths, staged: null, startedAt: Date.now() }
 }
 
-/** Called once the local copies exist, before the native drag starts. */
-export function noteStagedFiles(staged: string[]): void {
+/**
+ * Called once the local copies exist, before the native drag starts.
+ *
+ * Where they landed is kept along with what they are: a drag that comes back
+ * into the window and is dropped on a terminal on *another* machine should send
+ * the copies that have already been downloaded, not fetch the originals a
+ * second time.
+ */
+export function noteStagedFiles(staged: DragStaging): void {
   if (inFlight) inFlight.staged = staged
 }
 
@@ -79,8 +81,9 @@ export function localPathsFrom(transfer: DataTransfer): string[] {
  * back into the window instead of going to Finder.
  */
 function isOwnStagedDrop(drag: RemoteDrag, localPaths: string[]): boolean {
-  if (drag.staged.length === 0 || localPaths.length === 0) return false
-  return localPaths.every((path) => drag.staged.includes(path))
+  const staged = drag.staged?.localPaths ?? []
+  if (staged.length === 0 || localPaths.length === 0) return false
+  return localPaths.every((path) => staged.includes(path))
 }
 
 /**
@@ -100,94 +103,39 @@ export function carriesFiles(transfer: DataTransfer | null): boolean {
 }
 
 /**
- * Move files that were staged on this Mac into a terminal's folder, taking the
- * staging folder away after them. Used when a drag crosses machines.
- */
-export async function moveIntoTerminal(
-  sessionId: string,
-  paths: string[],
-  stagingDir: string
-): Promise<void> {
-  if (paths.length === 0) return
-  await write(sessionId, moveIntoCwdCommand(paths, stagingDir))
-}
-
-/**
- * Copy files that are already on a server into the folder one of its own
- * terminals is sitting in.
+ * Drop files onto a terminal.
  *
- * Nothing travels: both ends of the copy are on the same machine, so this is
- * one line typed into the shell and no bytes over the link at all. It is what
- * a drag from the panel onto a terminal on the same server comes down to.
- */
-export async function copyRemoteIntoTerminal(
-  sessionId: string,
-  remotePaths: string[]
-): Promise<void> {
-  if (remotePaths.length === 0) return
-  await write(sessionId, copyIntoCwdCommand(remotePaths))
-}
-
-/**
- * Drop files onto a terminal: they end up in the folder that terminal is in.
+ * Nothing happens here beyond working out which machine the files are actually
+ * on. That is the one thing a drop knows and a menu does not: a drag can be
+ * carrying MOTERM's own temporary copies of files that never left a server, in
+ * which case the originals are what should be copied and the copies should be
+ * forgotten about.
  *
- * The last step is always a command typed into the shell, because the shell is
- * the only thing that knows where it is — there is no way to ask a live
- * interactive session what it has been `cd`-ed to. That is the same bargain the
- * "cd to…" button makes, and the command stays in the scrollback afterwards,
- * which is the point: nothing moves on the server without a line saying so.
+ * From there it is an ordinary send, confirmed like any other, and it still
+ * finishes as a `cp` or `mv` typed into that shell.
  */
 export async function dropOntoTerminal(sessionId: string, localPaths: string[]): Promise<void> {
-  const session = useSessions.getState().sessions.find((s) => s.id === sessionId)
-  if (!session) return
-
   const drag = remoteDragInFlight()
   endRemoteDrag()
 
-  try {
-    // Same server, and these are our own staged copies: the originals are
-    // already there, so the server copies them to itself and nothing has to
-    // travel over the network a second time.
-    if (drag && drag.connectionId === session.connectionId && isOwnStagedDrop(drag, localPaths)) {
-      await write(sessionId, copyIntoCwdCommand(drag.remotePaths))
-      return
-    }
-
-    if (localPaths.length === 0) return
-
-    // A shell on this Mac can reach these files itself: they are already here,
-    // wherever they came from, so there is nothing to send anywhere.
-    if (isLocalConnection(session.connectionId)) {
-      await write(sessionId, copyIntoCwdCommand(localPaths))
-      return
-    }
-
-    // Everything else — files from Finder, or files dragged from a different
-    // server — has to be uploaded before the shell can put them anywhere.
-    const stagingDir = normalizeRemotePath(`${REMOTE_STAGING_ROOT}/moterm-drop-${randomTag()}`)
-    await window.moterm.sftp.mkdir(session.connectionId, stagingDir)
-    await window.moterm.sftp.upload(session.connectionId, localPaths, stagingDir)
-
-    const staged = localPaths.map((path) =>
-      normalizeRemotePath(`${stagingDir}/${basenameOf(path)}`)
+  // Our own staged copies came back into the window: the originals are still on
+  // the machine they were dragged from, so that is the source, and a drop onto
+  // one of its own terminals costs nothing at all. Onto any other machine, the
+  // copies already downloaded are the ones that go — never a second download.
+  if (drag && drag.staged && isOwnStagedDrop(drag, localPaths)) {
+    const staged = drag.staged
+    await sendToSession(
+      sourceFromPaths(drag.connectionId, drag.remotePaths, {
+        staging: Promise.resolve(staged)
+      }),
+      sessionId
     )
-    await write(sessionId, moveIntoCwdCommand(staged, stagingDir))
-  } catch (err) {
-    useSessions.setState({
-      notice: {
-        level: 'error',
-        message: 'Could not put those files in that terminal',
-        detail: err instanceof Error ? err.message : String(err)
-      }
-    })
+    return
   }
-}
 
-function write(sessionId: string, command: string): Promise<void> {
-  return window.moterm.ssh.write(sessionId, stringToBase64(command))
-}
-
-/** Short, unique, and made only of characters a shell never looks twice at. */
-function randomTag(): string {
-  return crypto.randomUUID().slice(0, 8)
+  if (localPaths.length === 0) return
+  await sendToSession(
+    sourceFromPaths(LOCAL_CONNECTION_ID, localPaths, { label: 'this Mac' }),
+    sessionId
+  )
 }

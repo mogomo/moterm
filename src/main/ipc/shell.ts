@@ -5,6 +5,7 @@ import { BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell } from 'e
 import { IpcChannel, type DragStaging } from '../../shared/ipc.js'
 import { isLocalConnection } from '../../shared/types.js'
 import type { AppContext } from '../context.js'
+import { currentDirectoryOf } from '../local/cwd.js'
 
 /**
  * A 1×1 transparent image. startDrag insists on an icon; Finder substitutes its
@@ -44,6 +45,20 @@ export function registerShellHandlers(ctx: AppContext): void {
   ipcMain.handle(IpcChannel.ShellHomeDir, () => homedir())
 
   /*
+   * Where a local terminal is, asked of macOS rather than of the shell.
+   *
+   * Shells on a server can only be asked by reading the escape sequences they
+   * choose to print, and most are not set up to print any. A shell on this Mac
+   * is a process of ours, so the honest answer is available for the asking —
+   * and where it is not, null says so rather than something plausible.
+   */
+  ipcMain.handle(IpcChannel.ShellSessionCwd, async (_evt, sessionId: string) => {
+    const pid = ctx.connections.localShellPid(sessionId)
+    if (pid === undefined) return null
+    return currentDirectoryOf(pid)
+  })
+
+  /*
    * Copy and paste go through the real system pasteboard rather than the
    * renderer's async Clipboard API: that API needs a secure context and user
    * activation, neither of which holds for a menu command or a terminal
@@ -69,7 +84,12 @@ export function registerShellHandlers(ctx: AppContext): void {
    */
   ipcMain.handle(
     IpcChannel.ShellStageForDrag,
-    async (_evt, connectionId: string, remotePaths: string[]): Promise<DragStaging> => {
+    async (
+      _evt,
+      connectionId: string,
+      remotePaths: string[],
+      jobId?: string
+    ): Promise<DragStaging> => {
       if (remotePaths.length === 0) return { stagingDir: '', localPaths: [] }
 
       // Files on this Mac are already where a drag can reach them. Copying them
@@ -85,7 +105,8 @@ export function registerShellHandlers(ctx: AppContext): void {
         connectionId,
         sftp,
         remotePaths,
-        stagingDir
+        stagingDir,
+        jobId
       )
       return { stagingDir, localPaths }
     }

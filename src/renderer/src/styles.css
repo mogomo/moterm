@@ -1201,6 +1201,30 @@ button.danger-filled {
   font-family: SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   color: var(--text-dim);
+  /* It is a button now — one that looks exactly like the label it replaced,
+     until you put the pointer on it. */
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  cursor: text;
+}
+
+.sftp-path:hover {
+  border-color: var(--border);
+  background: var(--field-bg);
+}
+
+/* The same bar, with a caret in it. */
+.sftp-path-input {
+  display: block;
+  width: 100%;
+  border-color: var(--accent);
+  background: var(--field-bg);
+  color: var(--text);
+  outline: none;
 }
 
 /*
@@ -1583,18 +1607,97 @@ button[data-busy='true'] {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 
-.pane-drop-hint {
+/*
+ * What a pane says about itself while something is being dragged.
+ *
+ * Every visible pane wears one of these for as long as a drag lasts, so the
+ * choice is between named places — this session, on this host, in this folder —
+ * rather than between rectangles. The one under the pointer is lit; the rest
+ * are dimmed but still readable, because knowing what you are *not* about to
+ * drop on is half of knowing where you are.
+ *
+ * It never takes a pointer event: the pane underneath keeps the drop, and an
+ * overlay that swallowed events would be an overlay that could not be dropped
+ * on at all.
+ */
+.pane-drop-overlay {
   position: absolute;
-  left: 50%;
-  top: 16px;
-  transform: translateX(-50%);
-  z-index: 5;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: #fff;
-  font-size: 12px;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   pointer-events: none;
+  background: rgba(0, 0, 0, 0.42);
+  border: 2px dashed var(--border);
+  opacity: 0.62;
+  /* Long enough to read as a change of state, short enough not to lag the
+     pointer. Only opacity and colour move, so nothing reflows mid-drag. */
+  transition:
+    opacity 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.pane-drop-overlay.over {
+  opacity: 1;
+  border-style: solid;
+  border-color: var(--accent);
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.pane-drop-overlay.unavailable {
+  border-color: var(--danger);
+  border-style: dotted;
+}
+
+.pane-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  max-width: 90%;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  text-align: center;
+}
+
+.pane-drop-overlay.over .pane-drop-card {
+  border-color: var(--accent);
+}
+
+.pane-drop-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.pane-drop-host {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+/* The folder, in the terminal's own typeface: it is a path, not a sentence. */
+.pane-drop-dir {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: SFMono-Regular, Menlo, Monaco, monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.pane-drop-note {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.pane-drop-overlay.unavailable .pane-drop-note {
+  color: var(--danger);
 }
 
 /* A tab takes a drop for the terminal behind it, without switching to it first. */
@@ -1772,4 +1875,436 @@ button[data-busy='true'] {
   height: 1px;
   margin: 4px 6px;
   background: var(--border);
+}
+
+
+/* ------------------------------------------- confirming a drop */
+
+/*
+ * The panel sits above everything, including the editor sheets: it is the
+ * answer to something the user did a moment ago and nothing else should be
+ * competing for the same click.
+ */
+.drop-confirm-backdrop {
+  z-index: 80;
+}
+
+.drop-confirm-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  max-height: 96px;
+  overflow-y: auto;
+}
+
+.drop-confirm-file {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field-bg);
+  font-family: SFMono-Regular, Menlo, Monaco, monospace;
+  font-size: 12px;
+}
+
+/* Where it is coming from and where it is going, on one line. */
+.drop-confirm-route {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.drop-confirm-from,
+.drop-confirm-to {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drop-confirm-from {
+  color: var(--text-dim);
+  flex: 0 1 auto;
+}
+
+.drop-confirm-to {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.drop-confirm-arrow {
+  flex: 0 0 auto;
+  color: var(--text-dim);
+}
+
+/* Said once, quietly, and only when it is true. */
+.drop-confirm-badge {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.drop-confirm-dim {
+  color: var(--text-dim);
+}
+
+/* The three folders on offer. */
+.drop-confirm-into {
+  margin: 12px 0 0;
+  padding: 6px 4px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.drop-confirm-into legend {
+  padding: 0 6px;
+  color: var(--text-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.drop-confirm-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.drop-confirm-option:hover:not(:disabled) {
+  background: var(--field-bg);
+}
+
+.drop-confirm-option.chosen {
+  border-color: var(--accent);
+}
+
+.drop-confirm-option:disabled {
+  opacity: 0.42;
+}
+
+.drop-confirm-tick {
+  flex: 0 0 auto;
+  font-size: 9px;
+  color: var(--accent);
+}
+
+.drop-confirm-option-name {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+}
+
+/* Why an option cannot be taken — a sentence, so not set as a path. */
+.drop-confirm-option-detail.reason {
+  font-family: inherit;
+  font-size: 11.5px;
+}
+
+/* The folder itself: the long part, and the first thing allowed to be cut. */
+.drop-confirm-option-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-family: SFMono-Regular, Menlo, Monaco, monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+/* Why the buttons are not available yet — a busy shell, a dropped link. */
+.drop-confirm-blocked {
+  margin: 10px 0 0;
+  padding: 7px 9px;
+  border-radius: var(--radius);
+  background: var(--field-bg);
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.drop-confirm-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.drop-confirm-group-name {
+  margin-bottom: 4px;
+  color: var(--text-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.drop-confirm-target {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.drop-confirm-target:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--field-bg);
+}
+
+.drop-confirm-target:disabled {
+  opacity: 0.45;
+}
+
+.drop-confirm-target-name {
+  font-size: 13px;
+}
+
+.drop-confirm-target-detail {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+
+/* ------------------------------------------- menus that open menus */
+
+/* A run of items under the machine they are on. */
+.context-menu-heading {
+  padding: 6px 10px 2px;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.context-menu-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* The second line: where the item would land, or why it cannot be chosen. */
+.context-menu-detail {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+
+.context-menu-item:hover:not(:disabled) .context-menu-detail {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.context-menu-nest {
+  position: relative;
+}
+
+.context-menu-nest > .context-menu-item {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.context-menu-arrow {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+/*
+ * The flyout. It opens to the right of its parent and is allowed to run past
+ * the menu's own box; `max-height` keeps a long list of terminals inside the
+ * window rather than off the bottom of it.
+ */
+.context-menu-flyout {
+  position: absolute;
+  left: calc(100% - 2px);
+  top: -4px;
+  min-width: 220px;
+  max-height: 70vh;
+  overflow-y: auto;
+  z-index: 210;
+}
+
+/* Near the right edge there is no room on the right; open to the left instead. */
+@media (max-width: 700px) {
+  .context-menu-flyout {
+    left: auto;
+    right: calc(100% - 2px);
+  }
+}
+
+
+/* ------------------------------------------- choosing a folder */
+
+/* Above the confirmation panel, which is itself above everything else. */
+.folder-picker-backdrop {
+  z-index: 90;
+}
+
+.folder-picker {
+  width: 420px;
+}
+
+.folder-picker-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.folder-picker-list {
+  display: flex;
+  flex-direction: column;
+  height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field-bg);
+  padding: 4px;
+}
+
+.folder-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-size: 12.5px;
+  cursor: default;
+}
+
+.folder-picker-row:hover {
+  border-color: var(--accent);
+}
+
+
+/* ------------------------------------------- copies, running in the background */
+
+/*
+ * The queue at the foot of the file panel.
+ *
+ * A copy that has been agreed to is not something to watch — the whole point of
+ * handing it over is carrying on — so this is deliberately quiet: a line per
+ * copy, a bar only while one is actually moving bytes, and a way to stop it.
+ */
+.copy-queue {
+  border-top: 1px solid var(--border);
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+.copy-queue-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.copy-queue-note {
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
+
+.copy-job {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.copy-job-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11.5px;
+  min-width: 0;
+}
+
+.copy-job-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.copy-job-target {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+/* What it is doing, pushed to the right so the rows line up down the panel. */
+.copy-job-state {
+  flex: 1 1 auto;
+  text-align: right;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.copy-job-error .copy-job-state {
+  color: var(--danger);
+}
+
+.copy-job-done .copy-job-name,
+.copy-job-cancelled .copy-job-name {
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.copy-job-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.copy-job-figures {
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
+
+/* The number that answers "is this going to take all afternoon". */
+.copy-job-rate {
+  font-family: SFMono-Regular, Menlo, Monaco, monospace;
 }
