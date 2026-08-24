@@ -404,6 +404,15 @@ byte-for-byte.
 
 ---
 
+## Disclaimer
+
+This software is provided **"as is"**, without warranty of any kind, express or implied. Use it at your own risk.
+
+The author(s) shall not be held responsible or liable for any damages, losses, or other consequences arising from the use, misuse, or inability to use this software, to the maximum extent permitted by applicable law.
+
+
+---
+
 ## License
 
 [MIT](LICENSE) © Moshe G.
