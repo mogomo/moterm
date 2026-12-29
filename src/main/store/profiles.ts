@@ -63,7 +63,7 @@ export class ProfileStore {
         ...p,
         hasStoredSecret: this.secretIds.has(p.id)
       })),
-      groups: [...this.data.groups].sort((a, b) => a.order - b.order)
+      groups: [...this.data.groups].sort(byPinThenOrder)
     }
   }
 
@@ -129,6 +129,18 @@ export class ProfileStore {
     return merged
   }
 
+  /**
+   * Remove a group together with every session in it, in one write.
+   * Returns the ids that went, so their stored passwords can go too.
+   */
+  async removeGroupAndProfiles(id: string): Promise<string[]> {
+    const removed = this.data.profiles.filter((p) => p.groupId === id).map((p) => p.id)
+    this.data.groups = this.data.groups.filter((g) => g.id !== id)
+    this.data.profiles = this.data.profiles.filter((p) => p.groupId !== id)
+    await this.persist()
+    return removed
+  }
+
   /** Removing a group ungroups its profiles rather than deleting them. */
   async removeGroup(id: string): Promise<void> {
     this.data.groups = this.data.groups.filter((g) => g.id !== id)
@@ -147,6 +159,11 @@ export class ProfileStore {
     const snapshot = this.snapshot()
     for (const listener of this.listeners) listener(snapshot)
   }
+}
+
+/** Pinned groups first, the latest pin on top; the rest in their own order. */
+function byPinThenOrder(a: ServerGroup, b: ServerGroup): number {
+  return (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || a.order - b.order
 }
 
 function toInput(profile: PersistedProfile): NewServerProfile {

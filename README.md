@@ -40,6 +40,10 @@ passphrases go into the **macOS Keychain**; the profile file on disk holds no se
 any kind. Password, private key and SSH agent authentication are all supported, as is
 keyboard-interactive — so servers that ask for a one-time code work too.
 
+Right-click a group to **pin it to the top** of the sidebar, unpin it, or **delete** it. An
+empty group is deleted at once. For one with sessions in it MOTERM asks first, because the
+sessions and their saved passwords go with it.
+
 ### Many terminals, one connection
 
 Every tab is another shell on the *same* authenticated connection, so a second tab on a
@@ -173,6 +177,32 @@ one that carries a path separator, a `..`, or an escape sequence is refused rath
 tidied up, so nothing a hostile server sends can rewrite the line that says where your
 file is about to go.
 
+### Demo statements
+
+For recording a demo: MOTERM types a prepared list of statements into a terminal, one
+character at a time, as if you were typing them.
+
+**Edit › Demo Statements…** opens the list, one statement on each line; blank lines and lines
+starting with `#` are skipped. **Run all** types the first statement and waits. Press Enter
+to run it, and the next one is typed when the prompt is back — a shell prompt or a SQL
+client's, so a slow query or a password question is never typed into. **Run 1st** does the
+same for the first statement only. MOTERM never presses Enter for you.
+
+The panel also sets how the statements are typed: the **typing speed**, 5 characters per
+second unless you choose another, up to all at once; their **color**, the terminal's own by default; and
+**regular or bold**. Only the statements are styled, never the prompt or the output, and
+the choices are remembered.
+
+Right-click a terminal for **Start Demo**, which uses the saved list, and **Stop Demo**.
+Ctrl-C also stops it. If a very unusual prompt is not recognised, press Enter once more and
+the demo carries on.
+
+The list is a plain text file, so any editor will do:
+
+```sh
+vi ~/Library/Application\ Support/moterm/demo-statements.txt
+```
+
 ### Comfortable to live in
 
 Selecting text copies it, anywhere — terminals included — straight to the system
@@ -205,13 +235,13 @@ Because the app is unsigned, macOS can't confirm the file is the one that was bu
 here — but you can:
 
 ```sh
-shasum -a 256 ~/Downloads/MOTERM-0.5.0-universal.dmg
+shasum -a 256 ~/Downloads/MOTERM-0.6.0-universal.dmg
 ```
 
 | File | SHA-256 |
 |---|---|
-| `MOTERM-0.5.0-universal.dmg` | `c9c8b3a32d4ad0609531a0c94714b94d96271bde472c023157d160f605771a4c` |
-| `MOTERM-0.5.0-universal-mac.zip` | `17a9b1e3c1757b3ce544bff28514bcc45d381ada4f31a253ae80a50e590d95fe` |
+| `MOTERM-0.6.0-universal.dmg` | `a37a3d200f928d6712ad3be60da5c94ffa8cd7de6cf479e2a068e65520fd6577` |
+| `MOTERM-0.6.0-universal-mac.zip` | `665b9c5a9761e4dacd44c1d3ff58a6a78fdfaae8b7456d068038c134d644df50` |
 
 If it doesn't match character for character, don't open it — download it again. Every
 release publishes its own checksums.
@@ -320,7 +350,7 @@ src/main/            Node side
   local/             a login shell on this Mac, and this Mac's files
   sftp/              directory listings, transfers with progress
   multiexec/         keystroke fan-out
-  store/             profiles, prefs, Keychain-backed credential vault
+  store/             profiles, prefs, demo statements, Keychain-backed credential vault
 src/preload/         the contextBridge surface
 src/renderer/        React + xterm.js
 src/shared/          the main ↔ renderer contract
@@ -355,7 +385,7 @@ change rather than a rewrite.
 npm test
 ```
 
-244 tests. 222 run anywhere; 22 are live integration tests that need a real SSH host and
+300 tests. 278 run anywhere; 22 are live integration tests that need a real SSH host and
 **skip automatically** when none is configured.
 
 To run those as well, create `test-host.env` in the repo root — it is git-ignored, and

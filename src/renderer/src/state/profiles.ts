@@ -11,6 +11,8 @@ interface ProfilesState {
   editing: ServerProfile | 'new' | null
   /** True while the New Group sheet is up. */
   groupPrompt: boolean
+  /** The group whose deletion is waiting to be confirmed. */
+  deletingGroupId: string | null
   filter: string
 
   init: () => Promise<void>
@@ -24,7 +26,12 @@ interface ProfilesState {
   remove: (id: string) => Promise<void>
   addGroup: (name: string) => Promise<ServerGroup>
   toggleGroup: (group: ServerGroup) => Promise<void>
-  removeGroup: (id: string) => Promise<void>
+  /** Keep a group above everything else in the sidebar, or stop doing so. */
+  pinGroup: (id: string, pinned: boolean) => Promise<void>
+  removeGroup: (id: string, withSessions: boolean) => Promise<void>
+  /** Delete an empty group at once; ask first about one with sessions in it. */
+  requestDeleteGroup: (id: string) => Promise<void>
+  cancelDeleteGroup: () => void
 }
 
 export const useProfiles = create<ProfilesState>((set, get) => ({
@@ -34,6 +41,7 @@ export const useProfiles = create<ProfilesState>((set, get) => ({
   selectedId: null,
   editing: null,
   groupPrompt: false,
+  deletingGroupId: null,
   filter: '',
 
   init: async () => {
@@ -82,9 +90,21 @@ export const useProfiles = create<ProfilesState>((set, get) => ({
     await window.moterm.profiles.updateGroup(group.id, { collapsed: !group.collapsed })
   },
 
-  removeGroup: async (id) => {
-    await window.moterm.profiles.removeGroup(id)
-  }
+  pinGroup: async (id, pinned) => {
+    await window.moterm.profiles.updateGroup(id, { pinnedAt: pinned ? Date.now() : null })
+  },
+
+  removeGroup: async (id, withSessions) => {
+    await window.moterm.profiles.removeGroup(id, withSessions)
+    const { selectedId, profiles } = get()
+    if (selectedId && !profiles.some((p) => p.id === selectedId)) set({ selectedId: null })
+  },
+
+  requestDeleteGroup: async (id) => {
+    if (get().profiles.some((p) => p.groupId === id)) return set({ deletingGroupId: id })
+    await get().removeGroup(id, false)
+  },
+  cancelDeleteGroup: () => set({ deletingGroupId: null })
 }))
 
 /** Case-insensitive match across the fields a user would search by. */

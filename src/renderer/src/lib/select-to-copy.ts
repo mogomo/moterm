@@ -20,6 +20,14 @@ import { sessionIdAt } from './terminal-registry.js'
  */
 export const SELECT_TO_COPY_DELAY = 150
 
+/**
+ * A field that is there to be pasted into. Selecting its old contents in order
+ * to replace them must not overwrite the very thing about to be pasted.
+ */
+function optedOut(node: Element | null): boolean {
+  return node?.hasAttribute('data-no-select-copy') ?? false
+}
+
 export function installSelectToCopy(): () => void {
   let timer: number | undefined
 
@@ -31,7 +39,7 @@ export function installSelectToCopy(): () => void {
 
   // Page text: headings, host names, log lines, anything not in a field.
   const onSelectionChange = (): void => {
-    if (isSecretField(document.activeElement)) return
+    if (isSecretField(document.activeElement) || optedOut(document.activeElement)) return
     const selection = document.getSelection()
     if (!selection || selection.isCollapsed) return
     later(selection.toString())
@@ -41,7 +49,7 @@ export function installSelectToCopy(): () => void {
   // reaches inside one — and a password box is left out of this on purpose.
   const onSelect = (event: Event): void => {
     const field = event.target
-    if (!isTextField(field) || isSecretField(field)) return
+    if (!isTextField(field) || isSecretField(field) || optedOut(field)) return
     // xterm keeps a hidden textarea for the keyboard; its selection is an
     // implementation detail and never the user's.
     if (sessionIdAt(field)) return

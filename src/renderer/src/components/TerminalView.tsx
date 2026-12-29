@@ -8,6 +8,7 @@ import { copyText } from '../lib/edit-actions.js'
 import { carriesFiles, dropOntoTerminal, localPathsFrom } from '../lib/file-drop.js'
 import { UNKNOWN_DIRECTORY_SHORT } from '../lib/send-targets.js'
 import { useSendTarget } from '../lib/use-targets.js'
+import { demoTakesInput } from '../state/demo.js'
 import { useFileDrag } from '../state/file-drag.js'
 import { useSessions } from '../state/sessions.js'
 import { useShellState } from '../state/shell-state.js'
@@ -144,6 +145,8 @@ export function TerminalView({
     })
 
     term.onData((data) => {
+      // A demo typing in this terminal comes first: Enter and Ctrl-C drive it.
+      if (demoTakesInput(sessionId, data)) return
       // Returning true means Multi-Exec has taken responsibility for this input.
       if (inputRef.current?.(sessionId, data)) return
       void window.moterm.ssh.write(sessionId, stringToBase64(data))

@@ -127,4 +127,34 @@ describe('ProfileStore', () => {
     await recovered.load()
     expect(recovered.snapshot().profiles).toEqual([])
   })
+
+  it('puts pinned groups first, the latest pin on top, and keeps the pin', async () => {
+    const a = await store.createGroup('A')
+    await store.createGroup('B')
+    const c = await store.createGroup('C')
+    const names = (from: ProfileStore): string[] => from.snapshot().groups.map((g) => g.name)
+
+    await store.updateGroup(c.id, { pinnedAt: 1 })
+    expect(names(store)).toEqual(['C', 'A', 'B'])
+    await store.updateGroup(a.id, { pinnedAt: 2 })
+    expect(names(store)).toEqual(['A', 'C', 'B'])
+
+    const reloaded = new ProfileStore(dir)
+    await reloaded.load()
+    expect(names(reloaded)).toEqual(['A', 'C', 'B'])
+
+    await store.updateGroup(a.id, { pinnedAt: null })
+    await store.updateGroup(c.id, { pinnedAt: null })
+    expect(names(store)).toEqual(['A', 'B', 'C'])
+  })
+
+  it('deletes a group with its sessions, and nothing outside it', async () => {
+    const group = await store.createGroup('Old')
+    const inside = await store.create({ ...SAMPLE, name: 'inside', groupId: group.id })
+    await store.create({ ...SAMPLE, name: 'outside' })
+
+    expect(await store.removeGroupAndProfiles(group.id)).toEqual([inside.id])
+    expect(store.snapshot().groups).toEqual([])
+    expect(store.snapshot().profiles.map((p) => p.name)).toEqual(['outside'])
+  })
 })

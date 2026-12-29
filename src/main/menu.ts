@@ -73,7 +73,9 @@ export function buildAppMenu(state: MenuState = { appearance: 'system' }): void 
       { label: 'Paste', accelerator: 'CmdOrCtrl+V', click: () => emit('edit:paste') },
       { label: 'Select All', accelerator: 'CmdOrCtrl+A', click: () => emit('edit:select-all') },
       { type: 'separator' },
-      { label: 'Find in Terminal…', accelerator: 'CmdOrCtrl+F', click: () => emit('find') }
+      { label: 'Find in Terminal…', accelerator: 'CmdOrCtrl+F', click: () => emit('find') },
+      { type: 'separator' },
+      { label: 'Demo Statements…', click: () => emit('demo-statements') }
     ]
   })
 

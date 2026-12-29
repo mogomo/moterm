@@ -211,6 +211,15 @@ select {
   opacity: 0.7;
 }
 
+/* The heading's own tooltip shows through, so the mark takes no pointer. */
+.group-pin {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+  fill: var(--accent);
+  pointer-events: none;
+}
+
 .profile-row {
   display: flex;
   align-items: center;
@@ -901,6 +910,379 @@ button.danger-filled {
   background: var(--danger);
   border-color: var(--danger);
   color: #fff;
+}
+
+/* ------------------------------------------------------- demo statements */
+
+/* The whole window. The space above the title is for the window buttons. */
+.demo-panel {
+  position: fixed;
+  outline: none;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  padding: 46px 22px 16px;
+  background: var(--bg);
+  /* It covers the title bar, whose drag region would swallow its clicks. */
+  -webkit-app-region: no-drag;
+}
+
+.demo-panel h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.demo-panel p {
+  max-width: 920px;
+  margin: 0 0 8px;
+  color: var(--text-dim);
+  line-height: 1.55;
+}
+
+.demo-panel p strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.demo-panel code,
+.demo-panel kbd {
+  font-family: SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+  color: var(--text);
+}
+
+.demo-path {
+  user-select: text;
+  word-break: break-all;
+}
+
+.demo-text {
+  flex: 1;
+  min-height: 0;
+  margin-top: 4px;
+  padding: 10px 12px;
+  resize: none;
+  outline: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field-bg);
+  color: var(--text);
+  font-family: SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  /* One statement is one line, so a long one scrolls instead of wrapping. */
+  white-space: pre;
+}
+
+.demo-text:focus {
+  border-color: var(--accent);
+}
+
+.demo-panel p.error {
+  margin: 10px 0 0;
+  color: var(--danger);
+}
+
+.demo-panel .sheet-actions {
+  margin-top: 14px;
+}
+
+.speed-slider {
+  flex: 0 0 auto;
+  width: 270px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.speed-reading {
+  display: block;
+  margin-bottom: 3px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.speed-reading strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.speed-slider input {
+  display: block;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  outline: none;
+}
+
+.speed-slider input::-webkit-slider-runnable-track {
+  height: 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--field-bg);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* A handle to take hold of, rather than a dot: upright, with a lit edge. */
+.speed-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 22px;
+  margin-top: -10px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 3px;
+  background: linear-gradient(90deg, #fdfdfd, #d9d6d3 55%, #aaa6a2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.speed-slider input:focus-visible::-webkit-slider-thumb {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* Inset by half the handle, so each mark is under the middle of a stop. */
+.speed-ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 5.5px;
+}
+
+.speed-ticks i {
+  width: 1px;
+  height: 5px;
+  background: var(--text-dim);
+}
+
+.speed-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 1px;
+}
+
+/* How the statements are typed: speed, colour, weight. */
+.demo-style {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 30px;
+  margin-top: 12px;
+}
+
+.color-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field-bg);
+  cursor: pointer;
+}
+
+.color-chip {
+  width: 22px;
+  height: 16px;
+  border: 1px solid rgba(128, 128, 128, 0.7);
+  border-radius: 3px;
+}
+
+.weight-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.weight-switch .on {
+  color: var(--text);
+}
+
+.weight-switch input {
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--field-bg);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.weight-switch input::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fdfdfd;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease;
+}
+
+.weight-switch input:checked {
+  background: var(--accent);
+}
+
+.weight-switch input:checked::after {
+  transform: translateX(16px);
+}
+
+.weight-switch input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.color-backdrop {
+  z-index: 75;
+  outline: none;
+}
+
+.color-dialog {
+  width: 560px;
+}
+
+.color-dialog h3 {
+  margin: 0 0 6px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.color-columns {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 22px;
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 24px);
+  gap: 5px;
+  margin-bottom: 14px;
+}
+
+.swatch {
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(128, 128, 128, 0.7);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.swatch.empty {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.swatch.chosen,
+.swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.color-mixer {
+  display: flex;
+  gap: 14px;
+  height: 176px;
+}
+
+.color-spectrum,
+.color-lightness {
+  position: relative;
+  border: 1px solid var(--border);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.color-spectrum {
+  flex: 1;
+  background:
+    linear-gradient(transparent, #808080),
+    linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+.color-spectrum i {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000;
+  pointer-events: none;
+}
+
+.color-lightness {
+  width: 18px;
+  margin-right: 10px;
+}
+
+.color-lightness i {
+  position: absolute;
+  left: 100%;
+  margin: -5px 0 0 2px;
+  border: 5px solid transparent;
+  border-right: 7px solid var(--text);
+  border-left: 0;
+  pointer-events: none;
+}
+
+.color-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  margin: 12px 0 10px;
+}
+
+.color-fields label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--text-dim);
+}
+
+.color-fields input {
+  width: 62px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field-bg);
+}
+
+.color-add {
+  width: 100%;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--field-bg);
+  cursor: pointer;
+}
+
+.color-add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.color-sample {
+  margin-top: 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+
+.demo-summary {
+  color: var(--text-dim);
 }
 
 /* --------------------------------------------------------------- notices */

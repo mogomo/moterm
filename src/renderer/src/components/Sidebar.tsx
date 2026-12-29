@@ -39,6 +39,40 @@ export function Sidebar({ onOpen, onOpenLocal }: SidebarProps): React.JSX.Elemen
     void window.moterm.shell.homeDir().then(setHome)
   }, [])
 
+  const renderGroup = (group: ServerGroup): React.JSX.Element | null => {
+    const members = byGroup(group)
+    if (filter.trim() && members.length === 0) return null
+    return (
+      <section key={group.id} className="group">
+        <button
+          className="group-header"
+          onClick={() => void toggleGroup(group)}
+          aria-expanded={!group.collapsed}
+          title={groupTip(group, members.length)}
+          // Tells the right-click menu which group it is over.
+          data-group-id={group.id}
+        >
+          <span className={`disclosure ${group.collapsed ? 'collapsed' : ''}`}>▾</span>
+          <span className="group-name">{group.name}</span>
+          {group.pinnedAt && <PinMark />}
+          <span className="group-count">{members.length}</span>
+        </button>
+        {!group.collapsed &&
+          members.map((profile) => (
+            <ProfileRow
+              key={profile.id}
+              profile={profile}
+              selected={profile.id === selectedId}
+              indented
+              onSelect={() => select(profile.id)}
+              onOpen={() => onOpen(profile)}
+              onEdit={() => openEditor(profile)}
+            />
+          ))}
+      </section>
+    )
+  }
+
   return (
     <aside className="sidebar">
       <div className="titlebar-drag" />
@@ -101,6 +135,8 @@ export function Sidebar({ onOpen, onOpenLocal }: SidebarProps): React.JSX.Elemen
           </div>
         )}
 
+        {groups.filter((group) => group.pinnedAt).map(renderGroup)}
+
         {ungrouped.map((profile) => (
           <ProfileRow
             key={profile.id}
@@ -112,36 +148,7 @@ export function Sidebar({ onOpen, onOpenLocal }: SidebarProps): React.JSX.Elemen
           />
         ))}
 
-        {groups.map((group) => {
-          const members = byGroup(group)
-          if (filter.trim() && members.length === 0) return null
-          return (
-            <section key={group.id} className="group">
-              <button
-                className="group-header"
-                onClick={() => void toggleGroup(group)}
-                aria-expanded={!group.collapsed}
-                title={`${group.collapsed ? 'Show' : 'Hide'} the ${members.length} sessions in ${group.name}`}
-              >
-                <span className={`disclosure ${group.collapsed ? 'collapsed' : ''}`}>▾</span>
-                <span className="group-name">{group.name}</span>
-                <span className="group-count">{members.length}</span>
-              </button>
-              {!group.collapsed &&
-                members.map((profile) => (
-                  <ProfileRow
-                    key={profile.id}
-                    profile={profile}
-                    selected={profile.id === selectedId}
-                    indented
-                    onSelect={() => select(profile.id)}
-                    onOpen={() => onOpen(profile)}
-                    onEdit={() => openEditor(profile)}
-                  />
-                ))}
-            </section>
-          )
-        })}
+        {groups.filter((group) => !group.pinnedAt).map(renderGroup)}
       </div>
 
       <div className="sidebar-footer">
@@ -150,6 +157,26 @@ export function Sidebar({ onOpen, onOpenLocal }: SidebarProps): React.JSX.Elemen
         </button>
       </div>
     </aside>
+  )
+}
+
+/**
+ * What a group's heading says when the pointer rests on it.
+ *
+ * An empty group has nothing to show or hide, so it says nothing. That has to
+ * be an empty title rather than none: see `claimTip`.
+ */
+function groupTip(group: ServerGroup, count: number): string {
+  if (count === 0) return ''
+  const what = count === 1 ? 'the session' : `the ${count} sessions`
+  return `${group.collapsed ? 'Show' : 'Hide'} ${what} in ${group.name}`
+}
+
+function PinMark(): React.JSX.Element {
+  return (
+    <svg className="group-pin" viewBox="0 0 16 16" role="img" aria-label="Pinned to the top">
+      <path d="M5 1h6v1.5l-1 .8v3.4l2.2 2.1V10H8.7v4L8 15.5 7.3 14v-4H3.8V8.8L6 6.7V3.3l-1-.8z" />
+    </svg>
   )
 }
 

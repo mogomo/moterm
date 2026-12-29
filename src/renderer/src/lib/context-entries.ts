@@ -16,6 +16,7 @@ import { displayName } from '../../../shared/names.js'
 import { basename } from '../../../shared/names.js'
 import { sourceFromPaths, sendMenuSections, sendToChoice } from './send-files.js'
 import { sendMenuTitle } from './send-targets.js'
+import { sessionIdAt } from './terminal-registry.js'
 import { useSftp } from '../state/sftp.js'
 import {
   copySelection,
@@ -28,6 +29,8 @@ import {
   selectionTextOf
 } from './edit-actions.js'
 import type { MenuEntry } from '../state/context-menu.js'
+import { demoBlockedReason, useDemo } from '../state/demo.js'
+import { useProfiles } from '../state/profiles.js'
 
 /**
  * The file that was right-clicked, if one was, and everything it is selected
@@ -122,6 +125,68 @@ function copySource(node: EventTarget | null): HTMLElement | null {
   return element?.closest<HTMLElement>('[data-copy-text]') ?? null
 }
 
+/** Pin, unpin and delete, when it was a group's heading that was clicked. */
+function groupEntries(node: EventTarget | null): MenuEntry[] {
+  const element = node instanceof Element ? node : null
+  const id = element?.closest<HTMLElement>('[data-group-id]')?.dataset['groupId']
+  const group = useProfiles.getState().groups.find((g) => g.id === id)
+  if (!group) return []
+
+  const { pinGroup, requestDeleteGroup } = useProfiles.getState()
+  const pinned = Boolean(group.pinnedAt)
+  return [
+    {
+      id: 'group-pin',
+      label: 'Pin This Group to the Top',
+      enabled: !pinned,
+      run: () => void pinGroup(group.id, true)
+    },
+    {
+      id: 'group-unpin',
+      label: 'Unpin from the Top',
+      enabled: pinned,
+      run: () => void pinGroup(group.id, false)
+    },
+    { id: 'sep-group-pin', separator: true },
+    {
+      id: 'group-delete',
+      label: 'Delete Group',
+      enabled: true,
+      run: () => void requestDeleteGroup(group.id)
+    },
+    { id: 'sep-group', separator: true }
+  ]
+}
+
+/** Start and stop a demo, over a terminal or over the tab that stands for it. */
+function demoEntries(node: EventTarget | null): MenuEntry[] {
+  const element = node instanceof Element ? node : null
+  const sessionId =
+    sessionIdAt(node) ??
+    element?.closest<HTMLElement>('[data-drop-session]')?.dataset['dropSession']
+  if (!sessionId) return []
+
+  const { running, startFromFile, stop } = useDemo.getState()
+  const blocked = demoBlockedReason(sessionId)
+  return [
+    { id: 'sep-demo', separator: true },
+    {
+      id: 'demo-start',
+      label: 'Start Demo',
+      enabled: blocked === null,
+      ...(blocked && !running ? { detail: blocked } : {}),
+      run: () => void startFromFile(sessionId)
+    },
+    {
+      id: 'demo-stop',
+      label: 'Stop Demo',
+      enabled: running !== null,
+      ...(running ? { detail: `Statement ${running.current} of ${running.total}` } : {}),
+      run: stop
+    }
+  ]
+}
+
 export async function buildContextEntries(node: EventTarget | null): Promise<MenuEntry[]> {
   const target = resolveEditTarget(node)
   const selection = selectionTextOf(target)
@@ -132,6 +197,8 @@ export async function buildContextEntries(node: EventTarget | null): Promise<Men
   const canPaste = clipboard.length > 0 && (target.kind === 'terminal' || writable)
 
   const entries: MenuEntry[] = []
+
+  entries.push(...groupEntries(node))
 
   const file = fileUnderPointer(node)
   if (file) {
@@ -188,7 +255,8 @@ export async function buildContextEntries(node: EventTarget | null): Promise<Men
       label: 'Select All',
       enabled: target.kind !== 'page',
       run: () => void selectAll(node)
-    }
+    },
+    ...demoEntries(node)
   )
 
   return entries

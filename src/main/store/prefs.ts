@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { app } from 'electron'
+import { demoPrefs } from '../../shared/demo-statements.js'
 import { DEFAULT_PREFS, type AppPrefs } from '../../shared/types.js'
 import { readJsonFile, writeJsonFile } from './json-file.js'
 
@@ -18,7 +19,8 @@ export class PrefsStore {
       ...DEFAULT_PREFS,
       ...stored,
       terminal: { ...DEFAULT_PREFS.terminal, ...(stored.terminal ?? {}) },
-      layout: { ...DEFAULT_PREFS.layout, ...(stored.layout ?? {}) }
+      layout: { ...DEFAULT_PREFS.layout, ...(stored.layout ?? {}) },
+      demo: demoPrefs(stored.demo)
     }
   }
 
@@ -31,7 +33,8 @@ export class PrefsStore {
       ...DEFAULT_PREFS,
       ...next,
       terminal: { ...DEFAULT_PREFS.terminal, ...next.terminal },
-      layout: { ...DEFAULT_PREFS.layout, ...next.layout }
+      layout: { ...DEFAULT_PREFS.layout, ...next.layout },
+      demo: demoPrefs(next.demo)
     }
     await writeJsonFile(this.file, this.prefs)
     return this.get()

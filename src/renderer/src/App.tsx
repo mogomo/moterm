@@ -15,6 +15,8 @@ import { TerminalView } from './components/TerminalView.js'
 import { AuthDialog, HostKeyDialog, NoticeBar } from './components/Prompts.js'
 import { MultiExecPanel } from './components/MultiExecPanel.js'
 import { GroupDialog } from './components/GroupDialog.js'
+import { DeleteGroupDialog } from './components/DeleteGroupDialog.js'
+import { DemoPanel } from './components/DemoPanel.js'
 import { SftpPanel } from './components/SftpPanel.js'
 import { Preferences } from './components/Preferences.js'
 import { ContextMenu } from './components/ContextMenu.js'
@@ -37,6 +39,7 @@ import {
 } from './state/layout.js'
 import { useContextMenu } from './state/context-menu.js'
 import { useCopyQueue } from './state/copy-queue.js'
+import { useDemo } from './state/demo.js'
 import { useDropConfirm } from './state/drop-confirm.js'
 import { installFileDragWatch } from './state/file-drag.js'
 import { useTerminalZoom } from './state/terminal-zoom.js'
@@ -231,6 +234,9 @@ export function App(): React.JSX.Element {
    */
   useEffect(() => installFileDragWatch(), [])
 
+  // Start Demo in the right-click menu types the way that was chosen in the panel.
+  useEffect(() => useDemo.setState({ prefs: prefs.demo }), [prefs.demo])
+
   // The confirmation panel needs to know whether it is wanted, and how to
   // remember being told it is not.
   useEffect(() => useDropConfirm.getState().adoptPrefs(prefs), [prefs])
@@ -341,6 +347,9 @@ export function App(): React.JSX.Element {
           break
         case 'edit:select-all':
           selectAll()
+          break
+        case 'demo-statements':
+          useDemo.getState().openPanel()
           break
         case 'font-bigger':
           nudgeFontSize(1)
@@ -640,6 +649,8 @@ export function App(): React.JSX.Element {
         }}
       />
       <GroupDialog />
+      <DeleteGroupDialog />
+      <DemoPanel appearance={resolvedAppearance} onPrefsChange={(demo) => patchPrefs({ demo })} />
       <ProfileEditor />
       <HostKeyDialog />
       <AuthDialog />

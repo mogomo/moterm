@@ -9,6 +9,7 @@ import type {
   SessionDataEvent,
   Unsubscribe
 } from '../shared/ipc.js'
+import type { DemoFile } from '../shared/demo-statements.js'
 import type {
   AppPrefs,
   AuthPrompt,
@@ -43,7 +44,8 @@ const api: MotermApi = {
     createGroup: (name) => ipcRenderer.invoke(IpcChannel.GroupCreate, name) as Promise<ServerGroup>,
     updateGroup: (id, patch) =>
       ipcRenderer.invoke(IpcChannel.GroupUpdate, id, patch) as Promise<ServerGroup>,
-    removeGroup: (id) => ipcRenderer.invoke(IpcChannel.GroupDelete, id) as Promise<void>
+    removeGroup: (id, withSessions) =>
+      ipcRenderer.invoke(IpcChannel.GroupDelete, id, withSessions) as Promise<void>
   },
   credentials: {
     set: (profileId, secret) =>
@@ -124,6 +126,10 @@ const api: MotermApi = {
   multiExec: {
     set: (state: MultiExecState) => ipcRenderer.invoke(IpcChannel.MultiExecSet, state) as Promise<void>,
     broadcast: (data) => ipcRenderer.invoke(IpcChannel.MultiExecBroadcast, data) as Promise<void>
+  },
+  demo: {
+    read: () => ipcRenderer.invoke(IpcChannel.DemoRead) as Promise<DemoFile>,
+    write: (text) => ipcRenderer.invoke(IpcChannel.DemoWrite, text) as Promise<void>
   },
   prefs: {
     get: () => ipcRenderer.invoke(IpcChannel.PrefsGet) as Promise<AppPrefs>,

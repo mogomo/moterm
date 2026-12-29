@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, shell, systemPreferences } from 'electron'
 import { buildAppMenu } from './menu.js'
 import { AppContext } from './context.js'
 import { registerStoreHandlers, registerSshHandlers } from './ipc/register.js'
@@ -176,6 +176,10 @@ function focusOrCreateWindow(): void {
 }
 
 installCrashGuards()
+
+// Holding a key repeats it, as in any terminal. macOS would otherwise offer a
+// choice of accents. This applies to MOTERM alone and changes no saved setting.
+if (isMac) systemPreferences.registerDefaults({ ApplePressAndHoldEnabled: false })
 
 // A second instance should surface the running window rather than start over.
 if (!app.requestSingleInstanceLock()) {

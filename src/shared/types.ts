@@ -5,6 +5,8 @@
  * credential vault in the main process and are referenced only by profile id.
  */
 
+import { DEFAULT_DEMO_PREFS, type DemoPrefs } from './demo-statements.js'
+
 export type AuthMethod = 'password' | 'key' | 'agent'
 
 export interface ServerProfile {
@@ -37,6 +39,8 @@ export interface ServerGroup {
   name: string
   collapsed: boolean
   order: number
+  /** When the group was pinned to the top (ms since epoch); unset if it is not. */
+  pinnedAt?: number | null
 }
 
 export interface ProfileStoreSnapshot {
@@ -246,6 +250,8 @@ export interface AppPrefs {
    * to be when a button came up.
    */
   confirmFileDrops: boolean
+  /** How a demo types its statements. */
+  demo: DemoPrefs
   /** Seconds between SSH keepalives; 0 disables. */
   keepaliveInterval: number
 }
@@ -282,5 +288,6 @@ export const DEFAULT_PREFS: AppPrefs = {
   },
   confirmOnClose: true,
   confirmFileDrops: true,
+  demo: DEFAULT_DEMO_PREFS,
   keepaliveInterval: 30
 }

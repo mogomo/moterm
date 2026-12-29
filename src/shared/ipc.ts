@@ -5,6 +5,7 @@
  * process registers a handler for every channel in `IpcChannel`.
  */
 
+import type { DemoFile } from './demo-statements.js'
 import type {
   AppPrefs,
   ConnectionState,
@@ -82,6 +83,10 @@ export const IpcChannel = {
   MultiExecSet: 'multiexec:set',
   MultiExecBroadcast: 'multiexec:broadcast',
 
+  // demo statements
+  DemoRead: 'demo:read',
+  DemoWrite: 'demo:write',
+
   // preferences
   PrefsGet: 'prefs:get',
   PrefsSet: 'prefs:set',
@@ -143,7 +148,8 @@ export interface MotermApi {
     remove(id: string): Promise<void>
     createGroup(name: string): Promise<ServerGroup>
     updateGroup(id: string, patch: Partial<Omit<ServerGroup, 'id'>>): Promise<ServerGroup>
-    removeGroup(id: string): Promise<void>
+    /** Its sessions are kept, ungrouped, unless `withSessions` says otherwise. */
+    removeGroup(id: string, withSessions: boolean): Promise<void>
   }
   credentials: {
     /** Store a password or key passphrase for a profile. */
@@ -217,6 +223,11 @@ export interface MotermApi {
   multiExec: {
     set(state: MultiExecState): Promise<void>
     broadcast(data: string): Promise<void>
+  }
+  demo: {
+    /** The statements file, created with its title line if there is none. */
+    read(): Promise<DemoFile>
+    write(text: string): Promise<void>
   }
   prefs: {
     get(): Promise<AppPrefs>

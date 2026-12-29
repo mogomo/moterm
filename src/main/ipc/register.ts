@@ -45,7 +45,13 @@ export function registerStoreHandlers(ctx: AppContext): void {
   handle(IpcChannel.GroupUpdate, (id: string, patch: Partial<Omit<ServerGroup, 'id'>>) =>
     ctx.profiles.updateGroup(id, patch)
   )
-  handle(IpcChannel.GroupDelete, (id: string) => ctx.profiles.removeGroup(id))
+  handle(IpcChannel.GroupDelete, async (id: string, withSessions: boolean) => {
+    if (!withSessions) return ctx.profiles.removeGroup(id)
+    for (const profileId of await ctx.profiles.removeGroupAndProfiles(id)) {
+      await ctx.vault.clear(profileId)
+    }
+    ctx.syncSecretIds()
+  })
 
   handle(IpcChannel.CredentialSet, async (profileId: string, secret: string) => {
     await ctx.vault.set(profileId, secret)
@@ -55,6 +61,9 @@ export function registerStoreHandlers(ctx: AppContext): void {
     await ctx.vault.clear(profileId)
     ctx.syncSecretIds()
   })
+
+  handle(IpcChannel.DemoRead, () => ctx.demo.read())
+  handle(IpcChannel.DemoWrite, (text: string) => ctx.demo.write(text))
 
   handle(IpcChannel.PrefsGet, () => ctx.prefs.get())
   handle(IpcChannel.PrefsSet, async (prefs: AppPrefs) => {

@@ -41,7 +41,12 @@ export function ContextMenu(): React.JSX.Element | null {
       close()
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') close()
+      if (event.key !== 'Escape') return
+      // This Escape was for the menu. A shell that got it as well would take the
+      // next key for Alt and that key — and Enter would not run the command.
+      event.preventDefault()
+      event.stopPropagation()
+      close()
     }
 
     document.addEventListener('pointerdown', onPointerDown, true)
