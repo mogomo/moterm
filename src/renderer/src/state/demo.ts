@@ -5,8 +5,10 @@ import {
   parseDemoStatements,
   type DemoPrefs
 } from '../../../shared/demo-statements.js'
+import { DEFAULT_VIDEO_LIMIT_SECONDS, type VideoTarget } from '../../../shared/demo-video.js'
 import type { SessionState } from '../../../shared/types.js'
 import { DemoPlayer, type DemoProgress } from '../lib/demo-player.js'
+import { PaneRecorder } from '../lib/pane-recorder.js'
 import { StatementPainter, unfinishedEscape } from '../lib/statement-painter.js'
 import { attachSink, stringToBase64 } from '../lib/terminal-bus.js'
 import { terminalFor } from '../lib/terminal-registry.js'
@@ -17,8 +19,8 @@ import { useSessions } from './sessions.js'
  * The demo that is running, if one is, and the panel its statements are
  * written in. There is one demo at a time: it is driven by one person's Enter.
  *
- * Nothing on screen says a demo is running, apart from the right-click menu.
- * It is there to be recorded, and should look like someone typing.
+ * Nothing in the terminal says a demo is running, apart from the right-click
+ * menu. It is there to be recorded, and should look like someone typing.
  */
 interface DemoState {
   panelOpen: boolean
@@ -29,18 +31,50 @@ interface DemoState {
 
   openPanel: () => void
   closePanel: () => void
-  /** Type out the statements in `text`; only the first one if `firstOnly`. */
-  start: (sessionId: string, text: string, firstOnly?: boolean) => void
+  /** The recording being made, until its file is closed. */
+  recording: { sessionId: string; startedAt: number; limitSeconds: number } | null
+  /** Where the last video went and its time limit, for as long as MOTERM is open. */
+  videoDir: string | null
+  videoLimit: number
+
+  /** Type out the statements in `text`. False when the demo could not start. */
+  start: (sessionId: string, text: string, options?: StartOptions) => boolean
+  /**
+   * Do that while recording the terminal's pane. Rejects, with nothing started,
+   * if the file or the recording is refused; closes the panel once they are not.
+   */
+  record: (
+    sessionId: string,
+    text: string,
+    target: VideoTarget,
+    limitSeconds: number
+  ) => Promise<void>
   /** The same, with the statements that are in the file now. */
   startFromFile: (sessionId: string) => Promise<void>
   stop: () => void
 }
+
+interface StartOptions {
+  firstOnly?: boolean
+  /** Called when the last statement has finished, not only been run. */
+  onFinished?: () => void
+}
+
+/** Still picture before the typing starts, and after the last output. */
+const LEAD_IN = 700
+const LEAD_OUT = 1200
+/** For the panel to be gone from the captured picture. */
+const PANEL_GONE = 400
 
 let player: DemoPlayer | null = null
 let release: (() => void) | null = null
 
 function warn(message: string, detail: string): void {
   useSessions.setState({ notice: { level: 'warn', message, detail } })
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function isLive(session: SessionState | undefined): boolean {
@@ -91,20 +125,28 @@ export const useDemo = create<DemoState>((set, get) => ({
   running: null,
   prefs: DEFAULT_DEMO_PREFS,
 
+  recording: null,
+  videoDir: null,
+  videoLimit: DEFAULT_VIDEO_LIMIT_SECONDS,
+
   openPanel: () => set({ panelOpen: true }),
   closePanel: () => set({ panelOpen: false }),
 
-  start: (sessionId, text, firstOnly = false) => {
+  start: (sessionId, text, { firstOnly = false, onFinished } = {}) => {
+    const refuse = (message: string, detail: string): false => {
+      warn(message, detail)
+      return false
+    }
     const blocked = demoBlockedReason(sessionId)
     const term = terminalFor(sessionId)
     if (blocked || !term) {
-      return warn('The demo did not start', `${blocked ?? 'Open a terminal first'}.`)
+      return refuse('The demo did not start', `${blocked ?? 'Open a terminal first'}.`)
     }
 
     const all = parseDemoStatements(text)
     const statements = firstOnly ? all.slice(0, 1) : all
     if (statements.length === 0) {
-      return warn(
+      return refuse(
         'There are no demo statements yet',
         'Add them in Edit › Demo Statements…, one on each line.'
       )
@@ -117,7 +159,7 @@ export const useDemo = create<DemoState>((set, get) => ({
       return line?.translateToString(false, 0, buffer.cursorX) ?? ''
     }
     if (promptLine() === null) {
-      return warn(
+      return refuse(
         'The demo did not start',
         'That terminal is showing a full-screen program. Leave it, then start the demo.'
       )
@@ -136,13 +178,20 @@ export const useDemo = create<DemoState>((set, get) => ({
     }
 
     const terminal = { send, promptLine, beginStatement: () => painter?.begin() }
-    const current = new DemoPlayer(statements, terminal, speed, (progress) => {
-      if (progress) return set({ running: { sessionId, ...progress } })
-      release?.()
-      release = null
-      player = null
-      set({ running: null })
-    })
+    const current = new DemoPlayer(
+      statements,
+      terminal,
+      speed,
+      (progress) => {
+        if (progress) return set({ running: { sessionId, ...progress } })
+        release?.()
+        release = null
+        player = null
+        set({ running: null })
+        onFinished?.()
+      },
+      onFinished !== undefined
+    )
     player = current
 
     const restoreSink = painter ? paintAsDrawn(sessionId, term, painter) : null
@@ -161,6 +210,80 @@ export const useDemo = create<DemoState>((set, get) => ({
     useSessions.getState().activate(sessionId)
     term.focus()
     current.start()
+    return true
+  },
+
+  record: async (sessionId, text, target, limitSeconds) => {
+    const blocked = get().recording ? 'A demo is being recorded' : demoBlockedReason(sessionId)
+    if (blocked) throw new Error(`${blocked}.`)
+
+    const recorder = await PaneRecorder.open()
+    let id: string
+    try {
+      id = await window.moterm.demo.video.begin(target)
+    } catch (err) {
+      recorder.close()
+      throw err
+    }
+    set({
+      panelOpen: false,
+      videoDir: target.dir,
+      videoLimit: limitSeconds,
+      recording: { sessionId, startedAt: Date.now(), limitSeconds }
+    })
+
+    // From here on the panel is gone, so what happens is told in a notice.
+    let keep = false
+    let cutShort = false
+    let failure: string | null = null
+    try {
+      useMultiExec.getState().focusPane(false)
+      useSessions.getState().activate(sessionId)
+      await pause(PANEL_GONE)
+
+      const term = terminalFor(sessionId)
+      const host = term?.element?.parentElement
+      if (!host) throw new Error('That terminal has been closed.')
+      recorder.start(host, term?.options.theme?.background ?? '#000000', (piece) =>
+        window.moterm.demo.video.write(id, piece)
+      )
+      set({ recording: { sessionId, startedAt: Date.now(), limitSeconds } })
+      const limit = pause(limitSeconds * 1000)
+
+      await pause(Math.min(LEAD_IN, limitSeconds * 500))
+      let onFinished = (): void => {}
+      const finished = new Promise<void>((resolve) => (onFinished = resolve))
+      if (get().start(sessionId, text, { onFinished })) {
+        keep = true
+        await Promise.race([finished.then(() => pause(LEAD_OUT)), limit, recorder.failed])
+        cutShort = get().running !== null
+        await recorder.stop()
+      }
+    } catch (err) {
+      failure = err instanceof Error ? err.message : String(err)
+    }
+    recorder.close()
+    // After the picture has stopped, so clearing the line is not part of it.
+    if (get().running?.sessionId === sessionId) get().stop()
+
+    try {
+      const path = await window.moterm.demo.video.end(id, keep)
+      if (failure) warn('The demo video is incomplete', keep ? `${failure} ${path}` : failure)
+      else if (keep) {
+        useSessions.setState({
+          notice: {
+            level: 'info',
+            message: cutShort
+              ? `Demo video saved, stopped at the ${limitSeconds}-second limit`
+              : 'Demo video saved',
+            detail: path
+          }
+        })
+      }
+    } catch (err) {
+      warn('The demo video could not be saved', err instanceof Error ? err.message : String(err))
+    }
+    set({ recording: null })
   },
 
   startFromFile: async (sessionId) => {

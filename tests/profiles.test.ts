@@ -7,7 +7,7 @@ import type { NewServerProfile } from '../src/shared/types.js'
 
 const SAMPLE: NewServerProfile = {
   name: 'Vertica node',
-  host: '192.0.2.36',
+  host: '192.0.2.10',
   port: 22,
   username: 'deploy',
   auth: 'password',
@@ -34,7 +34,7 @@ describe('ProfileStore', () => {
 
     const created = await store.create(SAMPLE)
     expect(created.id).toMatch(/^[0-9a-f-]{36}$/)
-    expect(created.host).toBe('192.0.2.36')
+    expect(created.host).toBe('192.0.2.10')
 
     const reloaded = new ProfileStore(dir)
     await reloaded.load()

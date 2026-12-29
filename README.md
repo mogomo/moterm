@@ -193,6 +193,13 @@ second unless you choose another, up to all at once; their **color**, the termin
 **regular or bold**. Only the statements are styled, never the prompt or the output, and
 the choices are remembered.
 
+**Run all and save as MP4…** does the same and records it. Choose a folder, a file name
+(`20261229_demo_01.mp4`, with the number starting at 01 each time MOTERM starts) and a time
+limit, 60 seconds unless you type another. Only the terminal pane is recorded, without sound
+and without needing the Screen Recording permission. Recording ends when the last statement
+has finished, when you stop the demo, or at the time limit, whichever comes first; the video
+is saved in each case. An existing file is never overwritten.
+
 Right-click a terminal for **Start Demo**, which uses the saved list, and **Stop Demo**.
 Ctrl-C also stops it. If a very unusual prompt is not recognised, press Enter once more and
 the demo carries on.
@@ -235,13 +242,13 @@ Because the app is unsigned, macOS can't confirm the file is the one that was bu
 here — but you can:
 
 ```sh
-shasum -a 256 ~/Downloads/MOTERM-0.6.0-universal.dmg
+shasum -a 256 ~/Downloads/MOTERM-0.7.0-universal.dmg
 ```
 
 | File | SHA-256 |
 |---|---|
-| `MOTERM-0.6.0-universal.dmg` | `a37a3d200f928d6712ad3be60da5c94ffa8cd7de6cf479e2a068e65520fd6577` |
-| `MOTERM-0.6.0-universal-mac.zip` | `665b9c5a9761e4dacd44c1d3ff58a6a78fdfaae8b7456d068038c134d644df50` |
+| `MOTERM-0.7.0-universal.dmg` | `809e65fdc1f3ffab6c530ee147bc91791d570232d189e79281e08d15bcfd652b` |
+| `MOTERM-0.7.0-universal-mac.zip` | `1c94ac1dc269c5b6ec671da9b1a41fa25ccca8cd53b5328a3e79fd247cd89a1a` |
 
 If it doesn't match character for character, don't open it — download it again. Every
 release publishes its own checksums.
@@ -385,7 +392,7 @@ change rather than a rewrite.
 npm test
 ```
 
-300 tests. 278 run anywhere; 22 are live integration tests that need a real SSH host and
+335 tests. 313 run anywhere; 22 are live integration tests that need a real SSH host and
 **skip automatically** when none is configured.
 
 To run those as well, create `test-host.env` in the repo root — it is git-ignored, and

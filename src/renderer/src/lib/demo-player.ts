@@ -95,7 +95,9 @@ export class DemoPlayer {
     /** Characters per second, on average, or `ALL_AT_ONCE`. */
     private readonly speed: number,
     /** Called as each statement begins, and with null when the demo is over. */
-    private readonly onProgress: (progress: DemoProgress | null) => void
+    private readonly onProgress: (progress: DemoProgress | null) => void,
+    /** Whether the demo lasts until the last statement has finished running. */
+    private readonly seeLastOneFinish = false
   ) {}
 
   start(): void {
@@ -132,12 +134,12 @@ export class DemoPlayer {
     this.lineAtEnter = this.terminal.promptLine()
     if (this.phase === 'ready') {
       this.index += 1
-      if (this.index >= this.statements.length) {
+      if (this.index >= this.statements.length && !this.seeLastOneFinish) {
         this.finish()
         return false
       }
       this.phase = 'waiting'
-      this.report()
+      if (this.index < this.statements.length) this.report()
     }
     return false
   }
@@ -174,6 +176,7 @@ export class DemoPlayer {
   }
 
   private type(prompt: string): void {
+    if (this.index >= this.statements.length) return this.finish()
     if (!this.seen.includes(prompt)) this.seen.push(prompt)
     this.phase = 'typing'
     this.nudged = false

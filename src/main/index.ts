@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { app, BrowserWindow, shell, systemPreferences } from 'electron'
 import { buildAppMenu } from './menu.js'
 import { AppContext } from './context.js'
+import { allowRecordingOwnWindow } from './demo-video.js'
 import { registerStoreHandlers, registerSshHandlers } from './ipc/register.js'
 import { registerShellHandlers } from './ipc/shell.js'
 
@@ -193,6 +194,7 @@ if (!app.requestSingleInstanceLock()) {
     registerStoreHandlers(context)
     registerSshHandlers(context)
     registerShellHandlers(context)
+    allowRecordingOwnWindow(() => mainWindow)
     await seedDevSecret(context)
 
     buildAppMenu({ appearance: context.prefs.get().appearance })

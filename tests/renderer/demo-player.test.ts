@@ -18,7 +18,7 @@ class FakeShell {
   progress: (DemoProgress | null)[] = []
   readonly player: DemoPlayer
 
-  constructor(statements: string[], prompt = ZSH, speed = SPEED) {
+  constructor(statements: string[], prompt = ZSH, speed = SPEED, seeLastOneFinish = false) {
     this.line = prompt
     this.player = new DemoPlayer(
       statements,
@@ -31,7 +31,8 @@ class FakeShell {
         promptLine: () => (this.fullScreen ? null : this.line)
       },
       speed,
-      (progress) => this.progress.push(progress)
+      (progress) => this.progress.push(progress),
+      seeLastOneFinish
     )
   }
 
@@ -121,6 +122,23 @@ describe('DemoPlayer', () => {
       { current: 2, total: 2 },
       null
     ])
+  })
+
+  it('can last until the last statement has finished, as a recording needs', () => {
+    const shell = new FakeShell(['echo one', 'sleep 100'], ZSH, SPEED, true)
+    shell.player.start()
+    typeOut()
+    shell.run(ZSH)
+    typeOut()
+    shell.press('\r')
+    shell.print('')
+    typeOut()
+    expect(shell.over).toBe(false)
+    shell.print(ZSH)
+    typeOut()
+    expect(shell.over).toBe(true)
+    expect(shell.sent).toBe('echo onesleep 100')
+    expect(shell.progress).toEqual([{ current: 1, total: 2 }, { current: 2, total: 2 }, null])
   })
 
   it('waits through a slow command, a password and a pager', () => {

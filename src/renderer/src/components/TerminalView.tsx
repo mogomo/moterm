@@ -16,6 +16,7 @@ import { SELECT_TO_COPY_DELAY } from '../lib/select-to-copy.js'
 import { attachSink, detachSink, stringToBase64 } from '../lib/terminal-bus.js'
 import { registerTerminal, unregisterTerminal } from '../lib/terminal-registry.js'
 import { terminalTheme, type ResolvedAppearance } from '../lib/theme.js'
+import { RecordingFlag } from './RecordingFlag.js'
 import { useMultiExec } from '../state/multiexec.js'
 import { useTerminalZoom } from '../state/terminal-zoom.js'
 
@@ -339,6 +340,7 @@ export function TerminalView({
           </span>
         )}
         {excluded && <span className="pane-note">excluded</span>}
+        <RecordingFlag sessionId={sessionId} />
 
         <span className="spacer" />
 

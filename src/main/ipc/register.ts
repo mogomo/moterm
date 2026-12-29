@@ -7,6 +7,7 @@ import {
   type NewServerProfile,
   type ServerGroup
 } from '../../shared/types.js'
+import type { VideoTarget } from '../../shared/demo-video.js'
 import type { AppContext } from '../context.js'
 import { buildAppMenu } from '../menu.js'
 
@@ -64,6 +65,12 @@ export function registerStoreHandlers(ctx: AppContext): void {
 
   handle(IpcChannel.DemoRead, () => ctx.demo.read())
   handle(IpcChannel.DemoWrite, (text: string) => ctx.demo.write(text))
+  handle(IpcChannel.DemoVideoSuggest, (dir: string | null) => ctx.demoVideos.suggest(dir))
+  handle(IpcChannel.DemoVideoBegin, (target: VideoTarget) => ctx.demoVideos.begin(target))
+  handle(IpcChannel.DemoVideoWrite, (id: string, piece: Uint8Array) =>
+    ctx.demoVideos.write(id, piece)
+  )
+  handle(IpcChannel.DemoVideoEnd, (id: string, keep: boolean) => ctx.demoVideos.end(id, keep))
 
   handle(IpcChannel.PrefsGet, () => ctx.prefs.get())
   handle(IpcChannel.PrefsSet, async (prefs: AppPrefs) => {

@@ -1,6 +1,7 @@
 import { BrowserWindow } from 'electron'
 import { IpcChannel } from '../shared/ipc.js'
 import type { Notice } from '../shared/ipc.js'
+import { DemoVideos } from './demo-video.js'
 import { ConnectionManager } from './ssh/manager.js'
 import { CredentialVault } from './store/credentials.js'
 import { DemoStore } from './store/demo.js'
@@ -16,6 +17,7 @@ export class AppContext {
   readonly vault = new CredentialVault()
   readonly prefs = new PrefsStore()
   readonly demo = new DemoStore()
+  readonly demoVideos = new DemoVideos()
   // Declared last: the manager reads the stores above.
   readonly connections = new ConnectionManager(this)
 

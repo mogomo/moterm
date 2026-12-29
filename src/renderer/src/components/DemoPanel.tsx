@@ -6,6 +6,7 @@ import { terminalTheme, type ResolvedAppearance } from '../lib/theme.js'
 import { demoBlockedReason, useDemo } from '../state/demo.js'
 import { useSessions } from '../state/sessions.js'
 import { ColorDialog } from './ColorDialog.js'
+import { RecordDialog } from './RecordDialog.js'
 import { SpeedSlider } from './SpeedSlider.js'
 
 /** Put the keyboard back in the terminal the panel was covering. */
@@ -37,8 +38,9 @@ interface DemoPanelProps {
 }
 
 function DemoEditor({ appearance, onPrefsChange }: DemoPanelProps): React.JSX.Element {
-  const { closePanel, start } = useDemo()
+  const { closePanel, start, record } = useDemo()
   const running = useDemo((state) => state.running)
+  const recording = useDemo((state) => state.recording)
   const { sessions, activeId } = useSessions()
   const fieldRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -48,6 +50,7 @@ function DemoEditor({ appearance, onPrefsChange }: DemoPanelProps): React.JSX.El
   const [text, setText] = useState('')
   const [prefs, setPrefs] = useState(() => useDemo.getState().prefs)
   const [choosingColor, setChoosingColor] = useState(false)
+  const [namingVideo, setNamingVideo] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -130,7 +133,7 @@ function DemoEditor({ appearance, onPrefsChange }: DemoPanelProps): React.JSX.El
   const run = async (firstOnly: boolean): Promise<void> => {
     if (!activeId || !(await save())) return
     closePanel()
-    start(activeId, text, firstOnly)
+    start(activeId, text, { firstOnly })
   }
 
   const { foreground = '#000000', background = '#ffffff' } = terminalTheme(appearance)
@@ -140,6 +143,7 @@ function DemoEditor({ appearance, onPrefsChange }: DemoPanelProps): React.JSX.El
   const blocked =
     (running ? 'A demo is already running' : demoBlockedReason(activeId)) ??
     (count === 0 ? 'Add a statement first' : null)
+  const recordBlocked = blocked ?? (recording ? 'A demo is being recorded' : null)
 
   return (
     <div
@@ -253,7 +257,26 @@ function DemoEditor({ appearance, onPrefsChange }: DemoPanelProps): React.JSX.El
         >
           Run 1st
         </button>
+        <button
+          className="primary"
+          disabled={!ready || busy || recordBlocked !== null}
+          title={recordBlocked ?? 'Choose where to save the video, then run the demo and record it'}
+          onClick={() => setNamingVideo(true)}
+        >
+          Run all and save as MP4…
+        </button>
       </div>
+
+      {namingVideo && (
+        <RecordDialog
+          onCancel={() => setNamingVideo(false)}
+          onRecord={async (target, limitSeconds) => {
+            if (!activeId) return
+            if (!(await save())) return setNamingVideo(false)
+            await record(activeId, text, target, limitSeconds)
+          }}
+        />
+      )}
 
       {choosingColor && (
         <ColorDialog

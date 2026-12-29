@@ -10,6 +10,7 @@ import type {
   Unsubscribe
 } from '../shared/ipc.js'
 import type { DemoFile } from '../shared/demo-statements.js'
+import type { VideoTarget } from '../shared/demo-video.js'
 import type {
   AppPrefs,
   AuthPrompt,
@@ -129,7 +130,14 @@ const api: MotermApi = {
   },
   demo: {
     read: () => ipcRenderer.invoke(IpcChannel.DemoRead) as Promise<DemoFile>,
-    write: (text) => ipcRenderer.invoke(IpcChannel.DemoWrite, text) as Promise<void>
+    write: (text) => ipcRenderer.invoke(IpcChannel.DemoWrite, text) as Promise<void>,
+    video: {
+      suggest: (dir) => ipcRenderer.invoke(IpcChannel.DemoVideoSuggest, dir) as Promise<VideoTarget>,
+      begin: (target) => ipcRenderer.invoke(IpcChannel.DemoVideoBegin, target) as Promise<string>,
+      write: (id, piece) =>
+        ipcRenderer.invoke(IpcChannel.DemoVideoWrite, id, piece) as Promise<void>,
+      end: (id, keep) => ipcRenderer.invoke(IpcChannel.DemoVideoEnd, id, keep) as Promise<string>
+    }
   },
   prefs: {
     get: () => ipcRenderer.invoke(IpcChannel.PrefsGet) as Promise<AppPrefs>,

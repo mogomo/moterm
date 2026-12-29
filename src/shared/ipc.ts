@@ -6,6 +6,7 @@
  */
 
 import type { DemoFile } from './demo-statements.js'
+import type { VideoTarget } from './demo-video.js'
 import type {
   AppPrefs,
   ConnectionState,
@@ -86,6 +87,10 @@ export const IpcChannel = {
   // demo statements
   DemoRead: 'demo:read',
   DemoWrite: 'demo:write',
+  DemoVideoSuggest: 'demo:video-suggest',
+  DemoVideoBegin: 'demo:video-begin',
+  DemoVideoWrite: 'demo:video-write',
+  DemoVideoEnd: 'demo:video-end',
 
   // preferences
   PrefsGet: 'prefs:get',
@@ -228,6 +233,15 @@ export interface MotermApi {
     /** The statements file, created with its title line if there is none. */
     read(): Promise<DemoFile>
     write(text: string): Promise<void>
+    video: {
+      /** A free name in `dir`, or in the usual folder when that is null. */
+      suggest(dir: string | null): Promise<VideoTarget>
+      /** Create the file and return its id. Fails if there is one already. */
+      begin(target: VideoTarget): Promise<string>
+      write(id: string, piece: Uint8Array): Promise<void>
+      /** Close the file, or delete it, and return its path. */
+      end(id: string, keep: boolean): Promise<string>
+    }
   }
   prefs: {
     get(): Promise<AppPrefs>

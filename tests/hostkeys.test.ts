@@ -25,7 +25,7 @@ import {
 const KEY_B64 = 'AAAAC3NzaC1lZDI1NTE5AAAAIBndW0nFXHOYFfQnM/frB/6AvGCGP6OQWmu4b5iZwfMC'
 const KEY = Buffer.from(KEY_B64, 'base64')
 const KEY_FINGERPRINT = 'SHA256:DTfnt7q8GPm5Kg+AVA64YoCNlKLHFtoeq/yFeULqoYQ'
-const HASHED_LINE = `|1|A6d00NGOUmbr6JXvN84EeN0T8Yc=|BUceheBDnwxAaY5XbAPT0w+tvxo= ssh-ed25519 ${KEY_B64}`
+const HASHED_LINE = `|1|A6d00NGOUmbr6JXvN84EeN0T8Yc=|7w8CAoLQW7AIvIfGZ5DEQGCIj3c= ssh-ed25519 ${KEY_B64}`
 
 /** A different key of the same type, for the "host key changed" case. */
 const OTHER_KEY = (() => {
@@ -45,8 +45,8 @@ describe('key blob helpers', () => {
   })
 
   it('brackets the host only for non-default ports, like OpenSSH', () => {
-    expect(hostPattern('192.0.2.36', 22)).toBe('192.0.2.36')
-    expect(hostPattern('192.0.2.36', 2222)).toBe('[192.0.2.36]:2222')
+    expect(hostPattern('192.0.2.10', 22)).toBe('192.0.2.10')
+    expect(hostPattern('192.0.2.10', 2222)).toBe('[192.0.2.10]:2222')
   })
 })
 
@@ -79,38 +79,38 @@ describe('parseKnownHosts', () => {
 
 describe('verifyHostKey', () => {
   it('matches a plain entry', () => {
-    const entries = parseKnownHosts(`192.0.2.36 ssh-ed25519 ${KEY_B64}\n`)
-    expect(verifyHostKey(entries, '192.0.2.36', 22, KEY).verdict).toBe('match')
+    const entries = parseKnownHosts(`192.0.2.10 ssh-ed25519 ${KEY_B64}\n`)
+    expect(verifyHostKey(entries, '192.0.2.10', 22, KEY).verdict).toBe('match')
   })
 
   it('matches an ssh-keygen -H hashed entry', () => {
     // Proves the HMAC-SHA1 hashing agrees with OpenSSH's own output.
     const entries = parseKnownHosts(HASHED_LINE)
-    expect(verifyHostKey(entries, '192.0.2.36', 22, KEY).verdict).toBe('match')
+    expect(verifyHostKey(entries, '192.0.2.10', 22, KEY).verdict).toBe('match')
   })
 
   it('reports an unseen host as unknown', () => {
     const entries = parseKnownHosts(`other.example.com ssh-ed25519 ${KEY_B64}\n`)
-    expect(verifyHostKey(entries, '192.0.2.36', 22, KEY).verdict).toBe('unknown')
-    expect(verifyHostKey([], '192.0.2.36', 22, KEY).verdict).toBe('unknown')
+    expect(verifyHostKey(entries, '192.0.2.10', 22, KEY).verdict).toBe('unknown')
+    expect(verifyHostKey([], '192.0.2.10', 22, KEY).verdict).toBe('unknown')
   })
 
   it('flags a changed key for a known host', () => {
-    const entries = parseKnownHosts(`192.0.2.36 ssh-ed25519 ${KEY_B64}\n`)
-    const result = verifyHostKey(entries, '192.0.2.36', 22, OTHER_KEY)
+    const entries = parseKnownHosts(`192.0.2.10 ssh-ed25519 ${KEY_B64}\n`)
+    const result = verifyHostKey(entries, '192.0.2.10', 22, OTHER_KEY)
     expect(result.verdict).toBe('changed')
     expect(result.conflicting).toHaveLength(1)
   })
 
   it('treats a revoked key as changed rather than trusted', () => {
-    const entries = parseKnownHosts(`@revoked 192.0.2.36 ssh-ed25519 ${KEY_B64}\n`)
-    expect(verifyHostKey(entries, '192.0.2.36', 22, KEY).verdict).toBe('changed')
+    const entries = parseKnownHosts(`@revoked 192.0.2.10 ssh-ed25519 ${KEY_B64}\n`)
+    expect(verifyHostKey(entries, '192.0.2.10', 22, KEY).verdict).toBe('changed')
   })
 
   it('does not accept a key recorded for a different port', () => {
-    const entries = parseKnownHosts(`[192.0.2.36]:2222 ssh-ed25519 ${KEY_B64}\n`)
-    expect(verifyHostKey(entries, '192.0.2.36', 22, KEY).verdict).toBe('unknown')
-    expect(verifyHostKey(entries, '192.0.2.36', 2222, KEY).verdict).toBe('match')
+    const entries = parseKnownHosts(`[192.0.2.10]:2222 ssh-ed25519 ${KEY_B64}\n`)
+    expect(verifyHostKey(entries, '192.0.2.10', 22, KEY).verdict).toBe('unknown')
+    expect(verifyHostKey(entries, '192.0.2.10', 2222, KEY).verdict).toBe('match')
   })
 
   it('honours wildcard host patterns', () => {
@@ -131,13 +131,13 @@ describe('appendKnownHost', () => {
     const file = join(dir, 'known_hosts')
     await writeFile(file, '')
 
-    await appendKnownHost('192.0.2.36', 2222, KEY, file)
+    await appendKnownHost('192.0.2.10', 2222, KEY, file)
 
     const raw = await readFile(file, 'utf8')
-    expect(raw.trim()).toBe(`[192.0.2.36]:2222 ssh-ed25519 ${KEY_B64}`)
+    expect(raw.trim()).toBe(`[192.0.2.10]:2222 ssh-ed25519 ${KEY_B64}`)
 
     const entries = await loadKnownHosts(file)
-    expect(verifyHostKey(entries, '192.0.2.36', 2222, KEY).verdict).toBe('match')
+    expect(verifyHostKey(entries, '192.0.2.10', 2222, KEY).verdict).toBe('match')
   })
 
   it('returns an empty list when known_hosts does not exist', async () => {

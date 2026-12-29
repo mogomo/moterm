@@ -819,6 +819,12 @@ button.danger {
   font-weight: 600;
 }
 
+.pane-recording {
+  color: var(--danger);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .pane-note {
   opacity: 0.8;
 }
@@ -1147,6 +1153,23 @@ button.danger-filled {
 
 .color-dialog {
   width: 560px;
+}
+
+.record-dialog kbd {
+  font: inherit;
+  font-weight: 600;
+}
+
+.record-limit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+}
+
+.field-grid .record-limit input {
+  width: 84px;
+  color: var(--text);
 }
 
 .color-dialog h3 {
