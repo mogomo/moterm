@@ -55,3 +55,6 @@ export function testProfile(target: TestHost): ServerProfile {
     updatedAt: new Date(0).toISOString()
   }
 }
+
+/** The live tests sign in with the password, whatever keys this Mac has. */
+export const noKeys = async (): Promise<[]> => []

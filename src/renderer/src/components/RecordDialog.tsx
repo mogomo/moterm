@@ -6,17 +6,12 @@ import {
   type VideoTarget
 } from '../../../shared/demo-video.js'
 import { useDemo } from '../state/demo.js'
+import { errorText } from '../lib/error-text.js'
 
 interface RecordDialogProps {
   onCancel: () => void
   /** Rejects when recording cannot start, which is shown here. */
   onRecord: (target: VideoTarget, limitSeconds: number) => Promise<void>
-}
-
-function messageOf(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err)
-  // Electron puts the channel's name in front of what the main process said.
-  return message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
 }
 
 /** Where to save the video of a demo, and how long it may get. */
@@ -37,7 +32,7 @@ export function RecordDialog({ onCancel, onRecord }: RecordDialogProps): React.J
         if (dir === null) setDir(suggested.dir)
         if (!named) setName(suggested.name)
       },
-      (err: unknown) => !closed && setError(messageOf(err))
+      (err: unknown) => !closed && setError(errorText(err))
     )
     return () => {
       closed = true
@@ -68,7 +63,7 @@ export function RecordDialog({ onCancel, onRecord }: RecordDialogProps): React.J
     try {
       await onRecord({ dir, name }, seconds)
     } catch (err) {
-      setError(messageOf(err))
+      setError(errorText(err))
       setBusy(false)
     }
   }

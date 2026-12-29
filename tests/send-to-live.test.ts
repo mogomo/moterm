@@ -16,7 +16,7 @@ import {
   moveFromStagingCommand
 } from '../src/shared/shell-commands.js'
 import { scanShellReports } from '../src/shared/shell-report.js'
-import { loadTestHost, testProfile } from './helpers/test-host.js'
+import { loadTestHost, noKeys, testProfile } from './helpers/test-host.js'
 
 /**
  * "Send to…" a saved session that is not connected, end to end, against a real
@@ -96,7 +96,7 @@ describeLive('Send to a saved session that is not connected (live host)', () => 
   it('connects on demand, then puts the file in the folder the shell is in', async () => {
     // Where the menu starts: a saved session with nothing open on it. Choosing
     // it has to connect first, and nothing may be sent until that succeeds.
-    connection = new SshConnection(profile, vault, broker(), 0, knownHosts)
+    connection = new SshConnection(profile, vault, broker(), 0, knownHosts, noKeys)
     expect(connection.isConnected).toBe(false)
 
     await connection.connect()

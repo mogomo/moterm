@@ -8,7 +8,7 @@ import { SftpService } from '../src/main/sftp/service.js'
 import { TransferQueue } from '../src/main/sftp/transfers.js'
 import type { CredentialVault } from '../src/main/store/credentials.js'
 import type { TransferState } from '../src/shared/types.js'
-import { loadTestHost, testProfile } from './helpers/test-host.js'
+import { loadTestHost, noKeys, testProfile } from './helpers/test-host.js'
 
 /**
  * Live SFTP tests. Everything is confined to ~/moterm-test on the remote host
@@ -53,7 +53,7 @@ describeLive('SFTP (live host)', () => {
       queueMicrotask(() => broker.resolveHostKey(requestId, true))
     })
 
-    connection = new SshConnection(profile, vault, broker, 0, knownHosts)
+    connection = new SshConnection(profile, vault, broker, 0, knownHosts, noKeys)
     await connection.connect()
     sftp = new SftpService(await connection.sftp())
 

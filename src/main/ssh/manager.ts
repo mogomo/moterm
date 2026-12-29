@@ -349,6 +349,7 @@ export class ConnectionManager {
     }
     if (connection.message !== undefined) state.message = connection.message
     if (connection.connectedAt !== undefined) state.connectedAt = connection.connectedAt
+    if (connection.signedInWith !== undefined) state.signedInWith = connection.signedInWith
     this.ctx.broadcast(IpcChannel.EvtConnection, state)
   }
 }

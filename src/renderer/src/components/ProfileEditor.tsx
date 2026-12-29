@@ -247,6 +247,11 @@ export function ProfileEditor(): React.JSX.Element | null {
           )}
         </div>
 
+        {form.auth === 'password' && (
+          <p className="hint">
+            If the server accepts SSH keys, the ones the ssh command would use are tried first.
+          </p>
+        )}
         {existing?.hasStoredSecret && !secretTouched && (
           <p className="hint">A {secretLabel.toLowerCase()} is stored for this session.</p>
         )}

@@ -9,6 +9,7 @@ import type {
 import type { Notice } from '../../../shared/ipc.js'
 import { forgetSession, pushSessionData } from '../lib/terminal-bus.js'
 import { forgetSftpCache } from './sftp.js'
+import { errorText } from '../lib/error-text.js'
 
 interface SessionsState {
   sessions: SessionState[]
@@ -99,7 +100,7 @@ export const useSessions = create<SessionsState>((set, get) => ({
         notice: {
           level: 'error',
           message: `Could not connect to ${profile.name}`,
-          detail: err instanceof Error ? err.message : String(err)
+          detail: errorText(err)
         }
       })
     } finally {
@@ -116,7 +117,7 @@ export const useSessions = create<SessionsState>((set, get) => ({
         notice: {
           level: 'error',
           message: 'Could not open a terminal on this Mac',
-          detail: err instanceof Error ? err.message : String(err)
+          detail: errorText(err)
         }
       })
     }
@@ -134,7 +135,7 @@ export const useSessions = create<SessionsState>((set, get) => ({
         notice: {
           level: 'error',
           message: 'Could not open another shell on this connection',
-          detail: err instanceof Error ? err.message : String(err)
+          detail: errorText(err)
         }
       })
       return null

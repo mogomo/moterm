@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ServerGroup, ServerProfile } from '../../../shared/types.js'
 import { matchesFilter, useProfiles } from '../state/profiles.js'
+import { useSessions } from '../state/sessions.js'
 
 interface SidebarProps {
   /** Double-clicking a saved session opens a terminal for it. */
@@ -197,6 +198,12 @@ function ProfileRow({
   onOpen,
   onEdit
 }: ProfileRowProps): React.JSX.Element {
+  // A "Password" session may well have got in with a key, so it says which.
+  const signedInWith = useSessions(
+    ({ connections }) =>
+      Object.values(connections).find((c) => c.profileId === profile.id && c.status === 'connected')
+        ?.signedInWith
+  )
   return (
     <div
       className={`profile-row ${selected ? 'selected' : ''} ${indented ? 'indented' : ''}`}
@@ -222,6 +229,11 @@ function ProfileRow({
           {profile.username}@{profile.host}
           {profile.port !== 22 ? `:${profile.port}` : ''}
         </span>
+        {signedInWith && (
+          <span className="profile-host" title={`Signed in with ${signedInWith}`}>
+            via {signedInWith}
+          </span>
+        )}
       </span>
       <button
         className="row-edit"

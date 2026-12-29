@@ -71,6 +71,8 @@ export interface ConnectionState {
   /** Number of open terminal sessions multiplexed on this connection. */
   sessionCount: number
   connectedAt?: string
+  /** What the server accepted: "SSH key id_ed25519", "password". Never the secret. */
+  signedInWith?: string
 }
 
 /**

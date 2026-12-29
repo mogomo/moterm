@@ -9,7 +9,7 @@ import { fromSshChannel } from '../src/main/terminal/adapters.js'
 import { TerminalSession } from '../src/main/terminal/session.js'
 import { PromptBroker } from '../src/main/ssh/prompts.js'
 import type { CredentialVault } from '../src/main/store/credentials.js'
-import { loadTestHost, testProfile } from './helpers/test-host.js'
+import { loadTestHost, noKeys, testProfile } from './helpers/test-host.js'
 
 /**
  * Live tests against the SSH host configured in test-host.env.
@@ -56,7 +56,7 @@ describeLive('SSH connection (live host)', () => {
       queueMicrotask(() => broker.resolveHostKey(requestId, true))
     })
 
-    connection = new SshConnection(profile, vault, broker, 0, knownHosts)
+    connection = new SshConnection(profile, vault, broker, 0, knownHosts, noKeys)
     await connection.connect()
   }, 45_000)
 
@@ -222,7 +222,7 @@ describeLive('SSH connection (live host)', () => {
     })
 
     // Its own connection, so the shared one above stays usable.
-    const doomed = new SshConnection(profile, vault, broker, 0, knownHosts)
+    const doomed = new SshConnection(profile, vault, broker, 0, knownHosts, noKeys)
     await doomed.connect()
     expect(doomed.isConnected).toBe(true)
 
@@ -262,7 +262,7 @@ describe('SSH connection (offline behaviour)', () => {
       password: 'nobody'
     })
 
-    const connection = new SshConnection(profile, vault, broker, 0, '/dev/null')
+    const connection = new SshConnection(profile, vault, broker, 0, '/dev/null', noKeys)
     await expect(connection.connect()).rejects.toThrow()
     expect(connection.status).toBe('error')
     expect(connection.message).toBeTruthy()

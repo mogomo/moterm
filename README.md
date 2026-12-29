@@ -40,6 +40,11 @@ passphrases go into the **macOS Keychain**; the profile file on disk holds no se
 any kind. Password, private key and SSH agent authentication are all supported, as is
 keyboard-interactive — so servers that ask for a one-time code work too.
 
+A **Password** session signs in the way the `ssh` command does. If the server accepts SSH
+keys, the ones `ssh` would use are tried first: `~/.ssh/config`, the usual key files and the
+SSH agent all count. A password is asked for only if the server accepts one. While a session
+is connected, its card in the sidebar says how it signed in.
+
 Right-click a group to **pin it to the top** of the sidebar, unpin it, or **delete** it. An
 empty group is deleted at once. For one with sessions in it MOTERM asks first, because the
 sessions and their saved passwords go with it.
@@ -242,13 +247,13 @@ Because the app is unsigned, macOS can't confirm the file is the one that was bu
 here — but you can:
 
 ```sh
-shasum -a 256 ~/Downloads/MOTERM-0.7.0-universal.dmg
+shasum -a 256 ~/Downloads/MOTERM-0.7.1-universal.dmg
 ```
 
 | File | SHA-256 |
 |---|---|
-| `MOTERM-0.7.0-universal.dmg` | `809e65fdc1f3ffab6c530ee147bc91791d570232d189e79281e08d15bcfd652b` |
-| `MOTERM-0.7.0-universal-mac.zip` | `1c94ac1dc269c5b6ec671da9b1a41fa25ccca8cd53b5328a3e79fd247cd89a1a` |
+| `MOTERM-0.7.1-universal.dmg` | `f7ffb499ca5aafebe462a18fe79f0c54bc499347422cd8eebc0c0cdde1a3a2be` |
+| `MOTERM-0.7.1-universal-mac.zip` | `e3facf308c8cceed1df7bd4dde4966a1d5b70c9713836a4a9c5c94a7c86d7084` |
 
 If it doesn't match character for character, don't open it — download it again. Every
 release publishes its own checksums.
@@ -392,7 +397,7 @@ change rather than a rewrite.
 npm test
 ```
 
-335 tests. 313 run anywhere; 22 are live integration tests that need a real SSH host and
+358 tests. 336 run anywhere; 22 are live integration tests that need a real SSH host and
 **skip automatically** when none is configured.
 
 To run those as well, create `test-host.env` in the repo root — it is git-ignored, and
